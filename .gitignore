@@ -1,0 +1,34 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+out_local/
+out/
+
+# Credentials and Kaggle configuration
+.env
+.env.*
+.kaggle/
+kaggle.json
+access_token
+kernel-metadata.json
+dataset-metadata.json
+
+# Checkpoints, shards and logs
+*.bin
+*.npy
+*.npz
+*.pkl
+*.pickle
+*.log
+checkpoint_state*.json
+avoid_boundaries*.json
+verified_nests*.json
+*shard*
+
+# Private source documents
+*.xlsx
+*.xls
+*.pdf
+
+.DS_Store

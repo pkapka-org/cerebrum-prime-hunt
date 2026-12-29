@@ -1,0 +1,66 @@
+{
+  "description": "Numbers deterministically proven prime by Proth's theorem: N = k*2^n + 1, k odd, 0 < k < 2^n, and a^((N-1)/2) == -1 (mod N).",
+  "count": 6,
+  "largest_proven": {
+    "k": 1008961,
+    "n": 33216,
+    "witness_a": 3,
+    "digits": 10006
+  },
+  "proth_proven": [
+    {
+      "k": 8349,
+      "n": 3319,
+      "witness_a": 5,
+      "digits": 1004,
+      "decimal_prefix_suffix": "109695817693900141822227406674...007803287450461850730351296513",
+      "decimal_sha256": "6274f8558d4500b0a7eb827cbabb8c53d86beaad0f0e98f8351a89d2762df385",
+      "label": "proven prime (Proth's theorem, deterministic)"
+    },
+    {
+      "k": 13091,
+      "n": 3319,
+      "witness_a": 3,
+      "digits": 1004,
+      "decimal_prefix_suffix": "171999993943088604215448434635...335387811236554807511202398209",
+      "decimal_sha256": "b7c41f542ec7837a7976b68d08b856d0c1cfcec94a2dd3396a9db5d5aee291e5",
+      "label": "proven prime (Proth's theorem, deterministic)"
+    },
+    {
+      "k": 3673,
+      "n": 8302,
+      "witness_a": 3,
+      "digits": 2503,
+      "decimal_prefix_suffix": "520049796438050890325691393325...369626795182253196193868808193",
+      "decimal_sha256": "6e13f230525de14db04f7d87760480e42e8664ebdc0f69df69001d15ba2fdd07",
+      "label": "proven prime (Proth's theorem, deterministic)"
+    },
+    {
+      "k": 7931,
+      "n": 16607,
+      "witness_a": 3,
+      "digits": 5004,
+      "decimal_prefix_suffix": "127193799782865807644995778911...929844266167960554855536263169",
+      "decimal_sha256": "7a1aaaea052b84e0324c3cd0caf63ef16b28fd654bad10b14879adefbc6219f3",
+      "label": "proven prime (Proth's theorem, deterministic)"
+    },
+    {
+      "k": 1001549,
+      "n": 16607,
+      "witness_a": 3,
+      "digits": 5006,
+      "decimal_prefix_suffix": "160623909946702139428871362215...048492615843490827765412790273",
+      "decimal_sha256": "9eb2be9e02a45484b9aa5f3cb3c1fa1b9366df81b4bd21dd320420d3509a889a",
+      "label": "proven prime (Proth's theorem, deterministic)"
+    },
+    {
+      "k": 1008961,
+      "n": 33216,
+      "witness_a": 3,
+      "digits": 10006,
+      "decimal_prefix_suffix": "103803107344199939427750296453...762361834762478668749886980097",
+      "decimal_sha256": "221631c2bf04b6373e6dae3c087dc8a2b897c01fe16900d3fb6b96bce0b2a650",
+      "label": "proven prime (Proth's theorem, deterministic)"
+    }
+  ]
+}

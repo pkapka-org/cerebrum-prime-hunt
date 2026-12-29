@@ -1,0 +1,69 @@
+{
+  "note": "Previously known Mersenne numbers rechecked with Lucas-Lehmer; not new discoveries.",
+  "lucas_lehmer": {
+    "backend": "libgmp via ctypes (gmpy2 not installed)",
+    "tests": [
+      {
+        "exponent": 1279,
+        "digits": 386,
+        "lucas_lehmer_prime": true,
+        "expected": "prime",
+        "correct": true,
+        "iterations": 1277,
+        "seconds": 0.0447,
+        "label": "proven prime (Lucas-Lehmer, deterministic)"
+      },
+      {
+        "exponent": 4423,
+        "digits": 1332,
+        "lucas_lehmer_prime": true,
+        "expected": "prime",
+        "correct": true,
+        "iterations": 4421,
+        "seconds": 0.3528,
+        "label": "proven prime (Lucas-Lehmer, deterministic)"
+      },
+      {
+        "exponent": 9689,
+        "digits": 2917,
+        "lucas_lehmer_prime": true,
+        "expected": "prime",
+        "correct": true,
+        "iterations": 9687,
+        "seconds": 1.0588,
+        "label": "proven prime (Lucas-Lehmer, deterministic)"
+      },
+      {
+        "exponent": 19937,
+        "digits": 6002,
+        "lucas_lehmer_prime": true,
+        "expected": "prime",
+        "correct": true,
+        "iterations": 19935,
+        "seconds": 4.1038,
+        "label": "proven prime (Lucas-Lehmer, deterministic)"
+      },
+      {
+        "exponent": 44497,
+        "digits": 13395,
+        "lucas_lehmer_prime": true,
+        "expected": "prime",
+        "correct": true,
+        "iterations": 44495,
+        "seconds": 19.2955,
+        "label": "proven prime (Lucas-Lehmer, deterministic)"
+      }
+    ],
+    "composite_check": {
+      "exponent": 11,
+      "value": 2047,
+      "factorisation": "23 x 89",
+      "lucas_lehmer_prime": false,
+      "expected": "composite",
+      "correct": true,
+      "seconds": 0.000303
+    },
+    "false_positives": 0,
+    "all_correct": true
+  }
+}
