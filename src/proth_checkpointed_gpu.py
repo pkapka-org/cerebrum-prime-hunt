@@ -818,6 +818,32 @@ def main():
             ck["tiers"][key] = {"tier_target_digits": D, "n": n_for_digits(D), "k_next": 1, "candidates_generated": 0,
                                 "stensil_skips": 0, "gpu_sieve_rejected": 0, "sieve_survivors": 0, "proofs_started": 0,
                                 "proven": 0, "composite": 0, "proof_seconds": 0.0, "status": "pending"}
+    # Recognize verified primes found by the separate CPU kernel so this run
+    # does not spend time again on tiers that are already solved.
+    for d in in_dirs:
+        cpu_doc = load_json(os.path.join(d, "proven_primes_cpu.json"), None)
+        if not isinstance(cpu_doc, dict):
+            continue
+        for p in cpu_doc.get("proth_proven_cpu", []):
+            try:
+                k_cpu, n_cpu, a_cpu = int(p["k"]), int(p["n"]), int(p["witness_a"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            for D in TIERS:
+                ts_cpu = ck["tiers"][str(D)]
+                if int(ts_cpu["n"]) != n_cpu or ts_cpu.get("proven", 0) >= 1:
+                    continue
+                if k_cpu < 1 or k_cpu % 2 != 1 or n_cpu < 1 or k_cpu >= (1 << n_cpu):
+                    continue
+                N_cpu = (k_cpu << n_cpu) + 1
+                if math.gcd(a_cpu, N_cpu) != 1:
+                    continue
+                if big_powmod(a_cpu, k_cpu << (n_cpu - 1), N_cpu) == N_cpu - 1:
+                    ts_cpu["proven"] = 1
+                    ts_cpu["status"] = "proven_climbing"
+                    ts_cpu["proven_by_cpu"] = {"k": k_cpu, "n": n_cpu, "witness_a": a_cpu}
+                    log(f"Tier {D}: verified CPU-found prime k={k_cpu} n={n_cpu}; skipping this tier")
+
     log(f"Run #{run_id}: loaded {len(proven)} proven primes, {len(tested_comp)} known composites, "
         f"{len(bank.b)} Proth Stensil signatures; checkpoint status={ck.get('status')} active={'yes' if ck.get('active') else 'no'}")
 
