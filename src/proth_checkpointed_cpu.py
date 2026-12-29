@@ -17,7 +17,8 @@ No overlap with the GPU kernel:
 Parallelism: multiprocessing pool (spawn) with min(4, cpu_count()) workers, each using libgmp via ctypes.
 SMOKE_TEST=1 -> local smoke test (< 5 s).
 """
-import os, sys, json, time, math, glob, hashlib, platform, ctypes, shutil
+import os, sys, re, json, time, math, glob, hashlib, platform, ctypes, shutil, subprocess, tempfile
+from concurrent.futures import ThreadPoolExecutor, wait as cf_wait, FIRST_COMPLETED
 import multiprocessing as mp
 from math import gcd
 import numpy as np
@@ -36,9 +37,10 @@ TIER_BUDGET_S = float(os.environ.get("PROTH_CPU_TIER_BUDGET_S", 7200))
 SLICE_S = float(os.environ.get("PROTH_CPU_SLICE_S", 20))
 FLUSH_EVERY_S = 60.0
 K_START = int(os.environ.get("PROTH_CPU_K_START", 1000001))
-TIERS = [5000, 10000, 20000, 35000, 50000]
+TIERS = [5000, 10000, 20000, 35000, 50000, 75000, 100000, 150000]
 DATASET_SLUG = "cerebrum-proth-checkpoints"
-WORKERS = max(1, min(4, os.cpu_count() or 1))
+WORKERS = max(1, min(4, int(os.environ.get("PROTH_CPU_WORKERS", os.cpu_count() or 1))))
+DISABLE_PRST = os.environ.get("PROTH_DISABLE_PRST", "0") == "1"
 
 T0 = time.perf_counter()
 LOG = []
@@ -340,6 +342,174 @@ def numpy_sieve_proth(K, n, primes):
         alive &= ~hit
     return alive, killer
 
+# ================================================================ deeper stride sieve + PRST engine
+def sieve_limit_for_tier(D):
+    if D <= 10000:
+        return 1_000_000
+    if D <= 50000:
+        return 10_000_000
+    return 20_000_000
+
+_PRIME_CACHE = {}
+
+def odd_primes_up_to(limit):
+    limit = int(limit)
+    if limit not in _PRIME_CACHE:
+        if limit < 3:
+            _PRIME_CACHE[limit] = np.empty(0, dtype=np.int64)
+        else:
+            a = np.ones(limit + 1, dtype=bool)
+            a[:2] = False
+            for p in range(2, int(limit ** 0.5) + 1):
+                if a[p]:
+                    a[p * p::p] = False
+            _PRIME_CACHE[limit] = np.flatnonzero(a)[1:].astype(np.int64)
+    return _PRIME_CACHE[limit]
+
+def stride_sieve_proth(k_start, count, n, primes, record_stensil=None):
+    """Exact stride sieve for contiguous odd k_start, k_start+2, ..., k_start+2*(count-1).
+    Only marks k composite when prime p divides N = k*2^n+1 AND p < N.
+    Returns (alive_bool_array, stensil_hit_counts_dict)."""
+    alive = np.ones(count, dtype=bool)
+    if count <= 0:
+        return alive, {}
+    stensil_set = set(record_stensil) if record_stensil else set()
+    stensil_hits = {}
+    small_n = (n < 60)
+    k0 = int(k_start)
+    for p in primes:
+        pi = int(p)
+        if pi < 3:
+            continue
+        inv2n = pow(pow(2, n % (pi - 1), pi), -1, pi)
+        f = (-inv2n) % pi
+        i0 = ((f - k0) % pi) * ((pi + 1) >> 1) % pi
+        if i0 < count:
+            if small_n:
+                k_first = k0 + 2 * i0
+                if (k_first << n) + 1 == pi:
+                    i0 += pi
+                    if i0 >= count:
+                        continue
+            if pi in stensil_set:
+                stensil_hits[pi] = int(alive[i0::pi].sum())
+            alive[i0::pi] = False
+    return alive, stensil_hits
+
+def resieve_pending_proth(pend, n, primes):
+    """Re-sieve an existing list of odd pending k values using stride_sieve_proth."""
+    if not pend:
+        return []
+    k_min = int(min(pend))
+    k_max = int(max(pend))
+    if (k_min & 1) == 0:
+        k_min -= 1
+    span = ((k_max - k_min) >> 1) + 1
+    if span <= 2_000_000:
+        alive, _ = stride_sieve_proth(k_min, span, n, primes)
+        return [int(k) for k in pend if (int(k) & 1) == 1 and alive[(int(k) - k_min) >> 1]]
+    K = np.asarray(pend, dtype=np.int64)
+    small_n = (n < 60)
+    alive = np.ones(len(K), dtype=bool)
+    for p in primes:
+        pi = int(p)
+        if pi < 3:
+            continue
+        f = (-pow(pow(2, n % (pi - 1), pi), -1, pi)) % pi
+        hit = (K % pi) == f
+        if small_n and hit.any():
+            for idx in np.flatnonzero(hit):
+                if (int(K[idx]) << n) + 1 == pi:
+                    hit[idx] = False
+        alive &= ~hit
+    return [int(x) for x in K[alive].tolist()]
+
+def find_prst_binary(in_dirs=()):
+    if DISABLE_PRST or os.environ.get("PROTH_DISABLE_PRST", "0") == "1":
+        return None
+    candidates = []
+    env_bin = os.environ.get("PROTH_PRST_BIN")
+    if env_bin:
+        candidates.append(env_bin)
+    for d in in_dirs:
+        for name in ("prst", "prst_linux64"):
+            p = os.path.join(d, name)
+            if os.path.isfile(p):
+                candidates.append(p)
+    which_p = shutil.which("prst")
+    if which_p:
+        candidates.append(which_p)
+    for src in candidates:
+        if not os.path.isfile(src):
+            continue
+        dst = src
+        if not os.access(src, os.X_OK) or src.startswith("/kaggle/input"):
+            dst = os.path.join(tempfile.gettempdir(), "prst_bin")
+            if not (os.path.isfile(dst) and os.path.getsize(dst) == os.path.getsize(src)):
+                shutil.copy2(src, dst)
+            os.chmod(dst, 0o755)
+        try:
+            r = subprocess.run([dst, "-v"], capture_output=True, text=True, timeout=15)
+            if r.returncode == 0 and "PRST" in (r.stdout + r.stderr):
+                return dst
+        except Exception:
+            continue
+    return None
+
+def gmp_proth_verify(k, n, witness_a=None):
+    """Deterministic Proth's theorem verification using libgmp/gmpy2."""
+    t0 = time.perf_counter()
+    if k <= 0 or (k & 1) == 0 or k >= (1 << n):
+        return {"passed": False, "witness_a": None, "jacobi_a_N": None, "gcd_a_N": None,
+                "elapsed_s": round(time.perf_counter() - t0, 3), "error": "violates Proth k<2^n odd"}
+    N = (k << n) + 1
+    if is_perfect_square(N):
+        return {"passed": False, "witness_a": None, "jacobi_a_N": None, "gcd_a_N": None,
+                "elapsed_s": round(time.perf_counter() - t0, 3), "error": "perfect square"}
+    a = witness_a if witness_a is not None else find_witness(N)
+    j = jacobi(a, N)
+    g = math.gcd(a, N)
+    if j != -1 or g != 1:
+        a = find_witness(N)
+        j = jacobi(a, N)
+        g = math.gcd(a, N)
+    b = big_powmod(a, k << (n - 1), N)
+    passed = (b == N - 1) and (j == -1) and (g == 1)
+    return {"passed": bool(passed), "witness_a": int(a), "jacobi_a_N": int(j),
+            "gcd_a_N": int(g), "elapsed_s": round(time.perf_counter() - t0, 3)}
+
+def run_prst_proth(prst_bin, k, n, threads=1, timeout_s=None):
+    """Run PRST on k*2^n+1 in an isolated temp dir.
+    Caller MUST run gmp_proth_verify whenever status == 'prime'."""
+    expr = f"{k}*2^{n}+1"
+    t0 = time.perf_counter()
+    with tempfile.TemporaryDirectory(prefix="prst_") as tmpd:
+        cmd = [prst_bin, expr, "-t", str(int(threads)), "-log", "info"]
+        try:
+            r = subprocess.run(cmd, cwd=tmpd, capture_output=True, text=True, timeout=timeout_s)
+        except subprocess.TimeoutExpired:
+            return {"status": "timeout", "elapsed_s": round(time.perf_counter() - t0, 3),
+                    "res64": None, "factor": None, "output": "timeout"}
+        except Exception as e:
+            return {"status": "error", "elapsed_s": round(time.perf_counter() - t0, 3),
+                    "res64": None, "factor": None, "output": str(e)}
+    dt = round(time.perf_counter() - t0, 3)
+    out = (r.stdout or "") + "\n" + (r.stderr or "")
+    if r.returncode == 2 and "is prime!" in out:
+        return {"status": "prime", "elapsed_s": dt, "res64": None, "factor": None, "output": out.strip()}
+    if r.returncode == 0 and "is not prime" in out:
+        res64 = None
+        factor = None
+        m_res = re.search(r"RES64:\s*([0-9A-Fa-f]+)", out)
+        if m_res:
+            res64 = m_res.group(1)
+        m_fac = re.search(r"divisible by\s+(\d+)", out)
+        if m_fac:
+            factor = int(m_fac.group(1))
+        return {"status": "composite", "elapsed_s": dt, "res64": res64, "factor": factor, "output": out.strip()}
+    return {"status": "error", "elapsed_s": dt, "res64": None, "factor": None,
+            "output": f"rc={r.returncode} {out.strip()[:300]}"}
+
 # ================================================================ worker: chunked resumable Proth chain
 CHUNK = 256
 
@@ -622,19 +792,33 @@ def main():
 
     def refill(D):
         ts = ck["tiers"][str(D)]
-        pend = ck["pending_survivors"].get(str(D), [])
+        n = int(ts["n"])
+        slim = sieve_limit_for_tier(D)
+        pend = [int(x) for x in ck["pending_survivors"].get(str(D), []) if int(x) >= K_START]
+        if pend and int(ts.get("sieve_limit", 0)) < slim:
+            deep_primes = odd_primes_up_to(slim)
+            before_cnt = len(pend)
+            pend = resieve_pending_proth(pend, n, deep_primes)
+            dropped = before_cnt - len(pend)
+            ts["sieve_rejected"] += dropped
+            ts["sieve_limit"] = slim
+            log(f"Re-sieved CPU tier {D} pending up to {slim:,}: {before_cnt} -> {len(pend)} (-{dropped})")
+        ck["pending_survivors"][str(D)] = pend
         if pend:
             return pend
-        n = int(ts["n"])
         batch = 200000
-        start = int(ts["k_next"])
+        start = max(K_START, int(ts["k_next"]))
         if start % 2 == 0:
             start += 1
-        K = np.arange(start, start + 2 * batch, 2, dtype=np.int64)
-        K = K[(K < (1 << n)) & (K >= K_START)]
-        if len(K) == 0:
+        max_k = 1 << n
+        if start >= max_k:
             ts["status"] = "exhausted"
             return []
+        count = min(batch, (max_k - start + 1) // 2)
+        if count <= 0:
+            ts["status"] = "exhausted"
+            return []
+        K = np.arange(start, start + 2 * count, 2, dtype=np.int64)
         ts["k_next"] = int(K[-1]) + 2
         ts["candidates_generated"] += len(K)
         skip = np.zeros(len(K), dtype=bool)
@@ -643,187 +827,346 @@ def main():
             if rs and (n % bank.ord[p]) in rs:
                 skip |= (K % p) == bank.forbidden(p, n)
         ts["stensil_skips"] += int(skip.sum())
-        K2 = K[~skip]
-        alive, killer = numpy_sieve_proth(K2, n, sieve_primes)
-        ts["sieve_rejected"] += int((~alive).sum())
-        for p in STENSIL_PRIMES:
-            cnt = int((killer == p).sum())
+        deep_primes = odd_primes_up_to(slim)
+        alive, st_hits = stride_sieve_proth(start, len(K), n, deep_primes, record_stensil=STENSIL_PRIMES)
+        alive &= ~skip
+        ts["sieve_rejected"] += int((~alive & ~skip).sum())
+        ts["sieve_limit"] = slim
+        for p, cnt in st_hits.items():
             if cnt:
                 bank.record(p, n, cnt)
-        surv = [int(x) for x in K2[alive].tolist() if (int(x), n) not in proven_keys and (int(x), n) not in comp_keys]
+        surv = [int(x) for x in K[alive].tolist() if (int(x), n) not in proven_keys and (int(x), n) not in comp_keys]
         ts["sieve_survivors"] += len(surv)
         ck["pending_survivors"][str(D)] = surv
         return surv
 
-    ctx = mp.get_context("spawn")
-    pool = ctx.Pool(WORKERS)
+    # Recognize verified primes found by the GPU kernel so CPU skips already-solved tiers.
+    for p in gpu_proven:
+        try:
+            k_g, n_g, a_g = int(p["k"]), int(p["n"]), int(p["witness_a"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        for D in TIERS:
+            ts_g = ck["tiers"][str(D)]
+            if int(ts_g["n"]) != n_g or ts_g.get("proven", 0) >= 1:
+                continue
+            if k_g < 1 or k_g % 2 != 1 or n_g < 1 or k_g >= (1 << n_g):
+                continue
+            N_g = (k_g << n_g) + 1
+            if math.gcd(a_g, N_g) != 1:
+                continue
+            if big_powmod(a_g, k_g << (n_g - 1), N_g) == N_g - 1:
+                ts_g["proven"] = 1
+                ts_g["status"] = "proven_climbing"
+                ts_g["proven_by_gpu"] = {"k": k_g, "n": n_g, "witness_a": a_g}
+                log(f"Tier {D}: verified GPU-found prime k={k_g} n={n_g}; skipping this tier")
+
+    prst_bin = find_prst_binary(in_dirs)
     last_flush = time.perf_counter()
     tier_reports = []
     errors = []
-    try:
-        # resumed jobs keep their tier; new work follows the ladder
-        # Each new session starts at the smallest unsolved tier.
-        # pick_tier skips every tier that already has a proven prime.
-        ti = 0
-        resumed_jobs = list(ck["active"])
-        ck["active"] = list(resumed_jobs)
-        active = {id(j): j for j in resumed_jobs}
-        # We manage jobs by key (k, n)
-        running = {}   # (k,n) -> (job, AsyncResult)
-        queue = list(resumed_jobs)
-        current_tier = None
-
-        def tier_index_for(D):
-            return TIERS.index(D)
-
-        # ladder state
-        ladder_ti = ti
-        tier_started = None
-        tier_proven_before = None
+    if prst_bin:
+        log(f"CPU PRST engine READY: {prst_bin} | workers={WORKERS} (primes always re-verified with GMP)")
+        if ON_KAGGLE and not SMOKE:
+            b10 = run_prst_proth(prst_bin, 1008961, 33216, threads=1, timeout_s=60)
+            b50 = run_prst_proth(prst_bin, 1000013, 166094, threads=1, timeout_s=120)
+            log("PRST_BENCHMARK " + json.dumps({"d10k_s": b10["elapsed_s"], "d10k_status": b10["status"],
+                                                "d50k_s": b50["elapsed_s"], "d50k_status": b50["status"]}))
+        resumed_prst = [(int(a["k"]), int(a["n"]), a.get("tier")) for a in ck.get("active", [])]
+        ck["active"] = []
         climbed_tiers = set()
-
-        def pick_tier():
+        ladder_ti = 0
+        def _pick_cpu_tier():
             nonlocal ladder_ti
             while True:
                 while ladder_ti < len(TIERS):
                     D = TIERS[ladder_ti]
                     ts = ck["tiers"][str(D)]
-                    if (ts.get("proven", 0) >= 1 or ts.get("status") == "exhausted"
-                            or D in climbed_tiers):
+                    if ts.get("proven", 0) >= 1 or ts.get("status") == "exhausted" or D in climbed_tiers:
                         ladder_ti += 1
                         continue
                     return D
-                available = [D for D in TIERS
-                             if ck["tiers"][str(D)].get("proven", 0) < 1
-                             and ck["tiers"][str(D)].get("status") != "exhausted"]
-                if not available:
+                avail = [D for D in TIERS if ck["tiers"][str(D)].get("proven", 0) < 1 and ck["tiers"][str(D)].get("status") != "exhausted"]
+                if not avail:
                     return None
-                # Keep using the remaining session time on unsolved tiers.
                 climbed_tiers.clear()
                 ladder_ti = 0
-
-        current_tier = pick_tier()
-        if current_tier is not None:
-            tier_started = time.perf_counter()
-            tier_proven_before = ck["tiers"][str(current_tier)]["proven"]
-            log(f"\n=== CPU tier {current_tier} digits (n={ck['tiers'][str(current_tier)]['n']}) ===")
-        tier_climb = False
-
-        while True:
-            now = time.perf_counter()
-            stopping = now >= compute_deadline
-            # collect finished slices
-            for key in list(running.keys()):
-                job, ar = running[key]
-                if ar.ready():
-                    res = ar.get()
-                    del running[key]
-                    if res.get("perfect_square"):
-                        kk, nn = key
-                        if key not in comp_keys:
-                            tested_comp.append({"k": kk, "n": nn, "witness_a": None, "reason": "perfect square"})
-                        comp_keys.add(key)
-                        ck["active"] = [j for j in ck["active"] if (int(j["k"]), int(j["n"])) != key]
-                        continue
-                    job.update(res)
-                    if job.get("status") == "done":
-                        ck["active"] = [j for j in ck["active"] if (int(j["k"]), int(j["n"])) != key]
-                        passed = classify(job)
-                        if passed and current_tier is not None and int(job.get("tier") or 0) == current_tier:
-                            tier_climb = True
-                        save_all()
-                    else:
-                        # replace stored copy
-                        ck["active"] = [job if (int(j["k"]), int(j["n"])) == key else j for j in ck["active"]]
-                        if not stopping:
-                            running[key] = (job, pool.apply_async(worker_entry, ((job, SLICE_S, None),)))
-            if stopping:
-                if not running:
+        with ThreadPoolExecutor(max_workers=WORKERS) as ex:
+            while time.perf_counter() < compute_deadline:
+                D = _pick_cpu_tier()
+                if D is None:
                     break
-                time.sleep(0.2)
-                continue
-            # tier transitions when no climb pending and tier budget over, only when tier's own jobs drain? keep simple:
-            if current_tier is not None and not tier_climb:
-                if time.perf_counter() - tier_started >= TIER_BUDGET_S:
-                    ts = ck["tiers"][str(current_tier)]
-                    ts["status"] = "budget_reached"
-                    tier_reports.append({**ts, "stopped_reason": "tier time budget reached"})
-                    log(f"Tier {current_tier}: tier budget reached")
-                    climbed_tiers.add(current_tier)
-                    ladder_ti += 1
-                    current_tier = pick_tier()
-                    tier_started = time.perf_counter()
-                    if current_tier is not None:
-                        tier_proven_before = ck["tiers"][str(current_tier)]["proven"]
-                        log(f"\n=== CPU tier {current_tier} digits (n={ck['tiers'][str(current_tier)]['n']}) ===")
-            if tier_climb and current_tier is not None:
-                ts = ck["tiers"][str(current_tier)]
-                ts["status"] = "proven_climbing"
-                tier_reports.append({**ts, "stopped_reason": "proved >= 1 prime; climbing"})
-                log(f"Tier {current_tier}: proved a prime; climbing")
-                climbed_tiers.add(current_tier)
-                ladder_ti += 1
-                current_tier = pick_tier()
-                tier_started = time.perf_counter()
-                tier_climb = False
-                if current_tier is not None:
-                    log(f"\n=== CPU tier {current_tier} digits (n={ck['tiers'][str(current_tier)]['n']}) ===")
-            # dispatch
-            while len(running) < WORKERS and time.perf_counter() < compute_deadline:
-                job = None
-                if queue:
-                    job = queue.pop(0)
-                elif current_tier is not None:
-                    D = current_tier
-                    ts = ck["tiers"][str(D)]
-                    surv = refill(D)
-                    if not surv:
-                        if ts["status"] == "exhausted":
-                            ladder_ti += 1
-                            current_tier = pick_tier()
-                            tier_started = time.perf_counter()
-                            if current_tier is None:
-                                break
+                ts = ck["tiers"][str(D)]
+                n_tier = int(ts["n"])
+                tier_deadline = min(compute_deadline, time.perf_counter() + TIER_BUDGET_S)
+                ts["status"] = "in_progress"
+                climbed_now = False
+                log(f"\n=== CPU PRST tier {D} digits (n={n_tier}), budget until t+{tier_deadline - T0:.0f}s ===")
+                in_flight = {}
+                while True:
+                    now = time.perf_counter()
+                    can_submit = (not climbed_now) and (now < compute_deadline) and (now < tier_deadline) and (ts["status"] != "exhausted")
+                    while can_submit and len(in_flight) < WORKERS:
+                        if resumed_prst:
+                            rk, rn, rt = resumed_prst.pop(0)
+                            if (rk, rn) in proven_keys or (rk, rn) in comp_keys:
+                                continue
+                            rem = max(30.0, compute_deadline - time.perf_counter())
+                            in_flight[ex.submit(run_prst_proth, prst_bin, rk, rn, 1, rem)] = (rk, rn, rt or D)
                             continue
-                        continue
-                    k = int(surv.pop(0))
-                    ck["pending_survivors"][str(D)] = surv
-                    n = int(ts["n"])
-                    if (k, n) in proven_keys or (k, n) in comp_keys or any((int(j["k"]), int(j["n"])) == (k, n) for j in ck["active"]):
-                        continue
-                    job = init_job(k, n, D)
-                    if job is None:
-                        if (k, n) not in comp_keys:
-                            tested_comp.append({"k": k, "n": n, "witness_a": None, "tier": D, "reason": "perfect square"})
-                        comp_keys.add((k, n))
-                        ts["composite"] += 1
-                        continue
-                    ts["proofs_started"] += 1
-                else:
-                    break
-                key = (int(job["k"]), int(job["n"]))
-                if key in running:
-                    continue
-                if not any((int(j["k"]), int(j["n"])) == key for j in ck["active"]):
-                    ck["active"].append(job)
-                running[key] = (job, pool.apply_async(worker_entry, ((job, SLICE_S, None),)))
-            if current_tier is None and not running and not queue:
-                # resumed jobs may still be running; if nothing left, done
-                if not ck["active"]:
-                    log("No tiers left and no active proofs.")
-                    break
-            if time.perf_counter() - last_flush >= FLUSH_EVERY_S:
+                        surv = refill(D)
+                        if not surv:
+                            if ts["status"] == "exhausted":
+                                can_submit = False
+                            break
+                        k = int(surv.pop(0))
+                        ck["pending_survivors"][str(D)] = surv
+                        if (k, n_tier) in proven_keys or (k, n_tier) in comp_keys:
+                            continue
+                        Nk = (k << n_tier) + 1
+                        if is_perfect_square(Nk):
+                            tested_comp.append({"k": k, "n": n_tier, "digits": len(dec_str(Nk)), "witness_a": None,
+                                                "tier": D, "engine": "square_check", "reason": "perfect square"})
+                            comp_keys.add((k, n_tier))
+                            ts["composite"] += 1
+                            continue
+                        ts["proofs_started"] += 1
+                        rem = max(30.0, compute_deadline - time.perf_counter())
+                        in_flight[ex.submit(run_prst_proth, prst_bin, k, n_tier, 1, rem)] = (k, n_tier, D)
+                    if not in_flight:
+                        break
+                    done_futs, _ = cf_wait(list(in_flight.keys()), timeout=1.0, return_when=FIRST_COMPLETED)
+                    for fut in done_futs:
+                        k_done, n_done, d_done = in_flight.pop(fut)
+                        pr = fut.result()
+                        ts_d = ck["tiers"].get(str(d_done), ts)
+                        ts_d["proof_seconds"] = round(float(ts_d.get("proof_seconds", 0.0)) + float(pr["elapsed_s"]), 3)
+                        if pr["status"] == "prime":
+                            gv = gmp_proth_verify(k_done, n_done)
+                            N_done = (k_done << n_done) + 1
+                            ds = dec_str(N_done)
+                            rec = {"k": k_done, "n": n_done, "digits": len(ds), "witness_a": gv["witness_a"],
+                                   "jacobi_a_N": gv["jacobi_a_N"], "gcd_a_N": gv["gcd_a_N"],
+                                   "tier_target_digits": d_done, "total_proof_s": pr["elapsed_s"],
+                                   "gmp_recheck_s": gv["elapsed_s"], "engine": "prst+gmp_verified",
+                                   "sessions": 1, "decimal_prefix_suffix": short_repr(k_done, n_done),
+                                   "decimal_sha256": hashlib.sha256(ds.encode()).hexdigest(),
+                                   "found_by": "cpu kernel", "run": run_id}
+                            if len(ds) <= 20000:
+                                rec["decimal"] = ds
+                            if gv["passed"]:
+                                rec["label"] = "proven prime (Proth's theorem, deterministic; PRST + GMP verified)"
+                                if (k_done, n_done) not in proven_keys:
+                                    proven.append(rec)
+                                proven_keys.add((k_done, n_done))
+                                ts_d["proven"] += 1
+                                climbed_now = True
+                                finished.append({**{kk: v for kk, v in rec.items() if kk != "decimal"}, "result": "proven prime"})
+                                ck["history"].append({"run": run_id, "event": "proof_finished", "k": k_done, "n": n_done,
+                                                      "tier": d_done, "result": "prime", "engine": "prst+gmp_verified", "utc": utc_now()})
+                                log("PROVEN " + json.dumps({kk: v for kk, v in rec.items() if kk != "decimal"}))
+                                save_all()
+                            else:
+                                errors.append(f"prst_gmp_mismatch:{k_done}:{n_done}")
+                                log(f"ERROR: PRST claimed prime for k={k_done} n={n_done} but GMP disagreed!")
+                        elif pr["status"] == "composite":
+                            if (k_done, n_done) not in comp_keys:
+                                comp_entry = {"k": k_done, "n": n_done, "digits": int(math.floor(math.log10(k_done) + n_done * math.log10(2))) + 1,
+                                              "witness_a": None, "tier": d_done, "proof_s": pr["elapsed_s"], "engine": "prst"}
+                                if pr.get("res64"):
+                                    comp_entry["res64"] = pr["res64"]
+                                if pr.get("factor"):
+                                    comp_entry["factor"] = pr["factor"]
+                                tested_comp.append(comp_entry)
+                                comp_keys.add((k_done, n_done))
+                            ts_d["composite"] += 1
+                            finished.append({"k": k_done, "n": n_done, "tier_target_digits": d_done,
+                                             "total_proof_s": pr["elapsed_s"], "engine": "prst", "result": "composite"})
+                            if ts_d["composite"] <= 5 or ts_d["composite"] % 100 == 0:
+                                log(f"CPU_PRST_PROGRESS tier={d_done} composite={ts_d['composite']} last_k={k_done} dt={pr['elapsed_s']}s")
+                        else:
+                            log(f"CPU PRST {pr['status']} on k={k_done} n={n_done}: {pr['output'][:120]}")
+                            ck["pending_survivors"].setdefault(str(d_done), []).insert(0, k_done)
+                            if pr["status"] == "timeout":
+                                can_submit = False
+                    if time.perf_counter() - last_flush >= FLUSH_EVERY_S:
+                        save_all()
+                        last_flush = time.perf_counter()
+                if climbed_now:
+                    ts["status"] = "proven_climbing"
+                elif ts["status"] != "exhausted":
+                    ts["status"] = "budget_reached"
+                climbed_tiers.add(D)
                 save_all()
-                last_flush = time.perf_counter()
-            ck["current_tier_index"] = min(ladder_ti, len(TIERS) - 1)
-            time.sleep(0.05)
-    except Exception:
-        import traceback
-        errors.append(traceback.format_exc())
-        traceback.print_exc()
-    finally:
-        pool.close()
-        pool.join()
+        pool = None
+    else:
+        ctx = mp.get_context("spawn")
+        pool = ctx.Pool(WORKERS)
+    if pool is not None:
+      try:
+          # resumed jobs keep their tier; new work follows the ladder
+          # Each new session starts at the smallest unsolved tier.
+          # pick_tier skips every tier that already has a proven prime.
+          ti = 0
+          resumed_jobs = list(ck["active"])
+          ck["active"] = list(resumed_jobs)
+          active = {id(j): j for j in resumed_jobs}
+          # We manage jobs by key (k, n)
+          running = {}   # (k,n) -> (job, AsyncResult)
+          queue = list(resumed_jobs)
+          current_tier = None
+
+          def tier_index_for(D):
+              return TIERS.index(D)
+
+          # ladder state
+          ladder_ti = ti
+          tier_started = None
+          tier_proven_before = None
+          climbed_tiers = set()
+
+          def pick_tier():
+              nonlocal ladder_ti
+              while True:
+                  while ladder_ti < len(TIERS):
+                      D = TIERS[ladder_ti]
+                      ts = ck["tiers"][str(D)]
+                      if (ts.get("proven", 0) >= 1 or ts.get("status") == "exhausted"
+                              or D in climbed_tiers):
+                          ladder_ti += 1
+                          continue
+                      return D
+                  available = [D for D in TIERS
+                               if ck["tiers"][str(D)].get("proven", 0) < 1
+                               and ck["tiers"][str(D)].get("status") != "exhausted"]
+                  if not available:
+                      return None
+                  # Keep using the remaining session time on unsolved tiers.
+                  climbed_tiers.clear()
+                  ladder_ti = 0
+
+          current_tier = pick_tier()
+          if current_tier is not None:
+              tier_started = time.perf_counter()
+              tier_proven_before = ck["tiers"][str(current_tier)]["proven"]
+              log(f"\n=== CPU tier {current_tier} digits (n={ck['tiers'][str(current_tier)]['n']}) ===")
+          tier_climb = False
+
+          while True:
+              now = time.perf_counter()
+              stopping = now >= compute_deadline
+              # collect finished slices
+              for key in list(running.keys()):
+                  job, ar = running[key]
+                  if ar.ready():
+                      res = ar.get()
+                      del running[key]
+                      if res.get("perfect_square"):
+                          kk, nn = key
+                          if key not in comp_keys:
+                              tested_comp.append({"k": kk, "n": nn, "witness_a": None, "reason": "perfect square"})
+                          comp_keys.add(key)
+                          ck["active"] = [j for j in ck["active"] if (int(j["k"]), int(j["n"])) != key]
+                          continue
+                      job.update(res)
+                      if job.get("status") == "done":
+                          ck["active"] = [j for j in ck["active"] if (int(j["k"]), int(j["n"])) != key]
+                          passed = classify(job)
+                          if passed and current_tier is not None and int(job.get("tier") or 0) == current_tier:
+                              tier_climb = True
+                          save_all()
+                      else:
+                          # replace stored copy
+                          ck["active"] = [job if (int(j["k"]), int(j["n"])) == key else j for j in ck["active"]]
+                          if not stopping:
+                              running[key] = (job, pool.apply_async(worker_entry, ((job, SLICE_S, None),)))
+              if stopping:
+                  if not running:
+                      break
+                  time.sleep(0.2)
+                  continue
+              # tier transitions when no climb pending and tier budget over, only when tier's own jobs drain? keep simple:
+              if current_tier is not None and not tier_climb:
+                  if time.perf_counter() - tier_started >= TIER_BUDGET_S:
+                      ts = ck["tiers"][str(current_tier)]
+                      ts["status"] = "budget_reached"
+                      tier_reports.append({**ts, "stopped_reason": "tier time budget reached"})
+                      log(f"Tier {current_tier}: tier budget reached")
+                      climbed_tiers.add(current_tier)
+                      ladder_ti += 1
+                      current_tier = pick_tier()
+                      tier_started = time.perf_counter()
+                      if current_tier is not None:
+                          tier_proven_before = ck["tiers"][str(current_tier)]["proven"]
+                          log(f"\n=== CPU tier {current_tier} digits (n={ck['tiers'][str(current_tier)]['n']}) ===")
+              if tier_climb and current_tier is not None:
+                  ts = ck["tiers"][str(current_tier)]
+                  ts["status"] = "proven_climbing"
+                  tier_reports.append({**ts, "stopped_reason": "proved >= 1 prime; climbing"})
+                  log(f"Tier {current_tier}: proved a prime; climbing")
+                  climbed_tiers.add(current_tier)
+                  ladder_ti += 1
+                  current_tier = pick_tier()
+                  tier_started = time.perf_counter()
+                  tier_climb = False
+                  if current_tier is not None:
+                      log(f"\n=== CPU tier {current_tier} digits (n={ck['tiers'][str(current_tier)]['n']}) ===")
+              # dispatch
+              while len(running) < WORKERS and time.perf_counter() < compute_deadline:
+                  job = None
+                  if queue:
+                      job = queue.pop(0)
+                  elif current_tier is not None:
+                      D = current_tier
+                      ts = ck["tiers"][str(D)]
+                      surv = refill(D)
+                      if not surv:
+                          if ts["status"] == "exhausted":
+                              ladder_ti += 1
+                              current_tier = pick_tier()
+                              tier_started = time.perf_counter()
+                              if current_tier is None:
+                                  break
+                              continue
+                          continue
+                      k = int(surv.pop(0))
+                      ck["pending_survivors"][str(D)] = surv
+                      n = int(ts["n"])
+                      if (k, n) in proven_keys or (k, n) in comp_keys or any((int(j["k"]), int(j["n"])) == (k, n) for j in ck["active"]):
+                          continue
+                      job = init_job(k, n, D)
+                      if job is None:
+                          if (k, n) not in comp_keys:
+                              tested_comp.append({"k": k, "n": n, "witness_a": None, "tier": D, "reason": "perfect square"})
+                          comp_keys.add((k, n))
+                          ts["composite"] += 1
+                          continue
+                      ts["proofs_started"] += 1
+                  else:
+                      break
+                  key = (int(job["k"]), int(job["n"]))
+                  if key in running:
+                      continue
+                  if not any((int(j["k"]), int(j["n"])) == key for j in ck["active"]):
+                      ck["active"].append(job)
+                  running[key] = (job, pool.apply_async(worker_entry, ((job, SLICE_S, None),)))
+              if current_tier is None and not running and not queue:
+                  # resumed jobs may still be running; if nothing left, done
+                  if not ck["active"]:
+                      log("No tiers left and no active proofs.")
+                      break
+              if time.perf_counter() - last_flush >= FLUSH_EVERY_S:
+                  save_all()
+                  last_flush = time.perf_counter()
+              ck["current_tier_index"] = min(ladder_ti, len(TIERS) - 1)
+              time.sleep(0.05)
+      except Exception:
+          import traceback
+          errors.append(traceback.format_exc())
+          traceback.print_exc()
+      finally:
+          pool.close()
+          pool.join()
     # any jobs still marked running cannot happen after join unless error; keep active as checkpointed
     ck["history"].append({"run": run_id, "event": "run_end", "utc": utc_now(), "elapsed_s": round(time.perf_counter() - T0, 1)})
     save_all()

@@ -19,7 +19,8 @@ Backend: libgmp via ctypes (gmpy2 if present; pure-Python pow as last resort).
 SMOKE_TEST=1 -> local checkpoint pause/resume verification on small numbers (< 5 s).
 """
 import shutil
-import os, sys, json, time, math, glob, hashlib, platform, ctypes, shutil
+import os, sys, re, json, time, math, glob, hashlib, platform, ctypes, shutil, subprocess, tempfile
+from concurrent.futures import ThreadPoolExecutor, wait as cf_wait, FIRST_COMPLETED
 from math import gcd
 import numpy as np
 
@@ -33,17 +34,19 @@ os.makedirs(OUT, exist_ok=True)
 
 TOTAL_BUDGET_S = float(os.environ.get("PROTH_TOTAL_BUDGET_S", 10800))
 SAFETY_MARGIN_S = 180.0
-PART1_BUDGET_S = float(os.environ.get("PROTH_PART1_BUDGET_S", 8000))
-PART2_BUDGET_S = float(os.environ.get("PROTH_PART2_BUDGET_S", 900))
-PART2_SQUARING_S = float(os.environ.get("PROTH_PART2_SQUARING_S", 600))
-PART3_BUDGET_S = float(os.environ.get("PROTH_PART3_BUDGET_S", 900))
-TIER_BUDGETS = {5000: 2400.0, 10000: 2400.0, 20000: 2400.0}
+PART1_BUDGET_S = float(os.environ.get("PROTH_PART1_BUDGET_S", 10200))
+PART2_BUDGET_S = float(os.environ.get("PROTH_PART2_BUDGET_S", 180))
+PART2_SQUARING_S = float(os.environ.get("PROTH_PART2_SQUARING_S", 120))
+PART3_BUDGET_S = float(os.environ.get("PROTH_PART3_BUDGET_S", 180))
+TIER_BUDGETS = {5000: 1200.0, 10000: 1200.0, 20000: 2400.0, 35000: 3600.0, 50000: 4800.0, 75000: 5400.0, 100000: 5400.0}
 LADDER_START_TIER = 5000
 CKPT_EVERY_S = 30.0
 CHUNK = 512
-TIERS = [2500, 5000, 10000, 20000, 35000, 50000]
+TIERS = [2500, 5000, 10000, 20000, 35000, 50000, 75000, 100000, 150000]
 # The CPU kernel owns odd k >= 1,000,001 (its K_START); this kernel stays below that so the two never test the same k.
 GPU_K_LIMIT = int(os.environ.get("PROTH_GPU_K_LIMIT", 1000001))
+GPU_WORKERS = max(1, min(4, int(os.environ.get("PROTH_GPU_WORKERS", os.cpu_count() or 1))))
+DISABLE_PRST = os.environ.get("PROTH_DISABLE_PRST", "0") == "1"
 DATASET_SLUG = "cerebrum-proth-checkpoints"
 
 T0 = time.perf_counter()
@@ -478,6 +481,174 @@ def gpu_sieve_proth(K, n, primes, chunk=192):
         alive &= ~hit
     return alive, killer
 
+# ================================================================ deeper stride sieve + PRST engine
+def sieve_limit_for_tier(D):
+    if D <= 10000:
+        return 1_000_000
+    if D <= 50000:
+        return 10_000_000
+    return 20_000_000
+
+_PRIME_CACHE = {}
+
+def odd_primes_up_to(limit):
+    limit = int(limit)
+    if limit not in _PRIME_CACHE:
+        if limit < 3:
+            _PRIME_CACHE[limit] = np.empty(0, dtype=np.int64)
+        else:
+            a = np.ones(limit + 1, dtype=bool)
+            a[:2] = False
+            for p in range(2, int(limit ** 0.5) + 1):
+                if a[p]:
+                    a[p * p::p] = False
+            _PRIME_CACHE[limit] = np.flatnonzero(a)[1:].astype(np.int64)
+    return _PRIME_CACHE[limit]
+
+def stride_sieve_proth(k_start, count, n, primes, record_stensil=None):
+    """Exact stride sieve for contiguous odd k_start, k_start+2, ..., k_start+2*(count-1).
+    Only marks k composite when prime p divides N = k*2^n+1 AND p < N.
+    Returns (alive_bool_array, stensil_hit_counts_dict)."""
+    alive = np.ones(count, dtype=bool)
+    if count <= 0:
+        return alive, {}
+    stensil_set = set(record_stensil) if record_stensil else set()
+    stensil_hits = {}
+    small_n = (n < 60)
+    k0 = int(k_start)
+    for p in primes:
+        pi = int(p)
+        if pi < 3:
+            continue
+        inv2n = pow(pow(2, n % (pi - 1), pi), -1, pi)
+        f = (-inv2n) % pi
+        i0 = ((f - k0) % pi) * ((pi + 1) >> 1) % pi
+        if i0 < count:
+            if small_n:
+                k_first = k0 + 2 * i0
+                if (k_first << n) + 1 == pi:
+                    i0 += pi
+                    if i0 >= count:
+                        continue
+            if pi in stensil_set:
+                stensil_hits[pi] = int(alive[i0::pi].sum())
+            alive[i0::pi] = False
+    return alive, stensil_hits
+
+def resieve_pending_proth(pend, n, primes):
+    """Re-sieve an existing list of odd pending k values using stride_sieve_proth."""
+    if not pend:
+        return []
+    k_min = int(min(pend))
+    k_max = int(max(pend))
+    if (k_min & 1) == 0:
+        k_min -= 1
+    span = ((k_max - k_min) >> 1) + 1
+    if span <= 2_000_000:
+        alive, _ = stride_sieve_proth(k_min, span, n, primes)
+        return [int(k) for k in pend if (int(k) & 1) == 1 and alive[(int(k) - k_min) >> 1]]
+    K = np.asarray(pend, dtype=np.int64)
+    small_n = (n < 60)
+    alive = np.ones(len(K), dtype=bool)
+    for p in primes:
+        pi = int(p)
+        if pi < 3:
+            continue
+        f = (-pow(pow(2, n % (pi - 1), pi), -1, pi)) % pi
+        hit = (K % pi) == f
+        if small_n and hit.any():
+            for idx in np.flatnonzero(hit):
+                if (int(K[idx]) << n) + 1 == pi:
+                    hit[idx] = False
+        alive &= ~hit
+    return [int(x) for x in K[alive].tolist()]
+
+def find_prst_binary(in_dirs=()):
+    if DISABLE_PRST or os.environ.get("PROTH_DISABLE_PRST", "0") == "1":
+        return None
+    candidates = []
+    env_bin = os.environ.get("PROTH_PRST_BIN")
+    if env_bin:
+        candidates.append(env_bin)
+    for d in in_dirs:
+        for name in ("prst", "prst_linux64"):
+            p = os.path.join(d, name)
+            if os.path.isfile(p):
+                candidates.append(p)
+    which_p = shutil.which("prst")
+    if which_p:
+        candidates.append(which_p)
+    for src in candidates:
+        if not os.path.isfile(src):
+            continue
+        dst = src
+        if not os.access(src, os.X_OK) or src.startswith("/kaggle/input"):
+            dst = os.path.join(tempfile.gettempdir(), "prst_bin")
+            if not (os.path.isfile(dst) and os.path.getsize(dst) == os.path.getsize(src)):
+                shutil.copy2(src, dst)
+            os.chmod(dst, 0o755)
+        try:
+            r = subprocess.run([dst, "-v"], capture_output=True, text=True, timeout=15)
+            if r.returncode == 0 and "PRST" in (r.stdout + r.stderr):
+                return dst
+        except Exception:
+            continue
+    return None
+
+def gmp_proth_verify(k, n, witness_a=None):
+    """Deterministic Proth's theorem verification using libgmp/gmpy2."""
+    t0 = time.perf_counter()
+    if k <= 0 or (k & 1) == 0 or k >= (1 << n):
+        return {"passed": False, "witness_a": None, "jacobi_a_N": None, "gcd_a_N": None,
+                "elapsed_s": round(time.perf_counter() - t0, 3), "error": "violates Proth k<2^n odd"}
+    N = (k << n) + 1
+    if is_perfect_square(N):
+        return {"passed": False, "witness_a": None, "jacobi_a_N": None, "gcd_a_N": None,
+                "elapsed_s": round(time.perf_counter() - t0, 3), "error": "perfect square"}
+    a = witness_a if witness_a is not None else find_witness(N)
+    j = jacobi(a, N)
+    g = math.gcd(a, N)
+    if j != -1 or g != 1:
+        a = find_witness(N)
+        j = jacobi(a, N)
+        g = math.gcd(a, N)
+    b = big_powmod(a, k << (n - 1), N)
+    passed = (b == N - 1) and (j == -1) and (g == 1)
+    return {"passed": bool(passed), "witness_a": int(a), "jacobi_a_N": int(j),
+            "gcd_a_N": int(g), "elapsed_s": round(time.perf_counter() - t0, 3)}
+
+def run_prst_proth(prst_bin, k, n, threads=1, timeout_s=None):
+    """Run PRST on k*2^n+1 in an isolated temp dir.
+    Caller MUST run gmp_proth_verify whenever status == 'prime'."""
+    expr = f"{k}*2^{n}+1"
+    t0 = time.perf_counter()
+    with tempfile.TemporaryDirectory(prefix="prst_") as tmpd:
+        cmd = [prst_bin, expr, "-t", str(int(threads)), "-log", "info"]
+        try:
+            r = subprocess.run(cmd, cwd=tmpd, capture_output=True, text=True, timeout=timeout_s)
+        except subprocess.TimeoutExpired:
+            return {"status": "timeout", "elapsed_s": round(time.perf_counter() - t0, 3),
+                    "res64": None, "factor": None, "output": "timeout"}
+        except Exception as e:
+            return {"status": "error", "elapsed_s": round(time.perf_counter() - t0, 3),
+                    "res64": None, "factor": None, "output": str(e)}
+    dt = round(time.perf_counter() - t0, 3)
+    out = (r.stdout or "") + "\n" + (r.stderr or "")
+    if r.returncode == 2 and "is prime!" in out:
+        return {"status": "prime", "elapsed_s": dt, "res64": None, "factor": None, "output": out.strip()}
+    if r.returncode == 0 and "is not prime" in out:
+        res64 = None
+        factor = None
+        m_res = re.search(r"RES64:\s*([0-9A-Fa-f]+)", out)
+        if m_res:
+            res64 = m_res.group(1)
+        m_fac = re.search(r"divisible by\s+(\d+)", out)
+        if m_fac:
+            factor = int(m_fac.group(1))
+        return {"status": "composite", "elapsed_s": dt, "res64": res64, "factor": factor, "output": out.strip()}
+    return {"status": "error", "elapsed_s": dt, "res64": None, "factor": None,
+            "output": f"rc={r.returncode} {out.strip()[:300]}"}
+
 # ================================================================ checkpointed proof
 class ProofRunner:
     def __init__(self, state, save_cb, compute_deadline):
@@ -846,6 +1017,18 @@ def main():
                     ts_cpu["proven_by_cpu"] = {"k": k_cpu, "n": n_cpu, "witness_a": a_cpu}
                     log(f"Tier {D}: verified CPU-found prime k={k_cpu} n={n_cpu}; skipping this tier")
 
+    prst_bin = find_prst_binary(in_dirs)
+    prst_benchmark = None
+    if prst_bin:
+        log(f"PRST engine READY: {prst_bin} | workers={GPU_WORKERS} (primes always re-verified with GMP)")
+        if ON_KAGGLE and not SMOKE:
+            b10 = run_prst_proth(prst_bin, 1008961, 33216, threads=1, timeout_s=60)
+            b50 = run_prst_proth(prst_bin, 1000013, 166094, threads=1, timeout_s=120)
+            prst_benchmark = {"d10k_s": b10["elapsed_s"], "d10k_status": b10["status"],
+                              "d50k_s": b50["elapsed_s"], "d50k_status": b50["status"]}
+            log("PRST_BENCHMARK " + json.dumps(prst_benchmark))
+    else:
+        log(f"PRST engine not found; using GMP ProofRunner ({BACKEND})")
     log(f"Run #{run_id}: loaded {len(proven)} proven primes, {len(tested_comp)} known composites, "
         f"{len(bank.b)} Proth Stensil signatures; checkpoint status={ck.get('status')} active={'yes' if ck.get('active') else 'no'}")
 
@@ -964,22 +1147,38 @@ def main():
 
     # ---------------- tier ladder
     def next_survivors(D):
-        """Return list of survivors to test for tier D, refilling via sieve when pending empty."""
+        """Return list of survivors to test for tier D, refilling via deep stride sieve when pending empty."""
         ts = tier_stats(D)
-        pend = [x for x in ck["pending_survivors"].get(str(D), []) if int(x) < GPU_K_LIMIT]
+        n = int(ts["n"])
+        slim = sieve_limit_for_tier(D)
+        pend = [int(x) for x in ck["pending_survivors"].get(str(D), []) if int(x) < GPU_K_LIMIT]
+        if pend and int(ts.get("sieve_limit", 0)) < slim:
+            deep_primes = odd_primes_up_to(slim)
+            before_cnt = len(pend)
+            pend = resieve_pending_proth(pend, n, deep_primes)
+            dropped = before_cnt - len(pend)
+            ts["gpu_sieve_rejected"] += dropped
+            ts["sieve_limit"] = slim
+            log(f"Re-sieved tier {D} pending up to {slim:,}: {before_cnt} -> {len(pend)} (-{dropped})")
         ck["pending_survivors"][str(D)] = pend
         if pend:
             return pend
-        n = int(ts["n"])
         batch = 200000
-        if int(ts["k_next"]) >= GPU_K_LIMIT:
+        start = int(ts["k_next"])
+        if start % 2 == 0:
+            start += 1
+        if start >= GPU_K_LIMIT:
             ts["status"] = "exhausted"
             return []
-        K = np.arange(int(ts["k_next"]), int(ts["k_next"]) + 2 * batch, 2, dtype=np.int64)
-        K = K[(K < (1 << n)) & (K >= 1) & (K < GPU_K_LIMIT)]
-        if len(K) == 0:
+        max_k = min(GPU_K_LIMIT, 1 << n)
+        if start >= max_k:
             ts["status"] = "exhausted"
             return []
+        count = min(batch, (max_k - start + 1) // 2)
+        if count <= 0:
+            ts["status"] = "exhausted"
+            return []
+        K = np.arange(start, start + 2 * count, 2, dtype=np.int64)
         ts["k_next"] = int(K[-1]) + 2
         ts["candidates_generated"] += len(K)
         skip = np.zeros(len(K), dtype=bool)
@@ -988,15 +1187,15 @@ def main():
             if rs and (n % bank.ord[p]) in rs:
                 skip |= (K % p) == bank.forbidden(p, n)
         ts["stensil_skips"] += int(skip.sum())
-        K2 = K[~skip]
-        alive, killer = gpu_sieve_proth(K2, n, sieve_primes)
-        ts["gpu_sieve_rejected"] += int((~alive).sum())
-        for p in stensil_primes:
-            cnt = int((killer == p).sum())
+        deep_primes = odd_primes_up_to(slim)
+        alive, st_hits = stride_sieve_proth(start, len(K), n, deep_primes, record_stensil=stensil_primes)
+        alive &= ~skip
+        ts["gpu_sieve_rejected"] += int((~alive & ~skip).sum())
+        ts["sieve_limit"] = slim
+        for p, cnt in st_hits.items():
             if cnt:
                 bank.record(p, n, cnt)
-        surv = [int(x) for x in K2[alive].tolist()]
-        surv = [x for x in surv if (x, n) not in proven_keys and (x, n) not in comp_keys]
+        surv = [int(x) for x in K[alive].tolist() if (int(x), n) not in proven_keys and (int(x), n) not in comp_keys]
         ts["sieve_survivors"] += len(surv)
         ck["pending_survivors"][str(D)] = surv
         return surv
@@ -1029,51 +1228,149 @@ def main():
         stop_reason = None
         climbed = False
         log(f"\n=== Tier {D} digits (n={ts['n']}), tier budget until t+{tier_deadline - T0:.0f}s ===")
-        while True:
-            now = time.perf_counter()
-            if now >= compute_deadline:
-                stop_reason = "global compute budget reached"
-                break
-            if now >= tier_deadline:
-                stop_reason = "tier time budget reached"
-                break
-            if ts["status"] == "exhausted":
-                stop_reason = "k range exhausted"
-                break
-            surv = next_survivors(D)
-            if not surv:
+        if prst_bin:
+            n_tier = int(ts["n"])
+            last_save = time.perf_counter()
+            in_flight = {}
+            with ThreadPoolExecutor(max_workers=GPU_WORKERS) as ex:
+                while True:
+                    now = time.perf_counter()
+                    can_submit = (not climbed) and (now < compute_deadline) and (now < tier_deadline) and (ts["status"] != "exhausted")
+                    while can_submit and len(in_flight) < GPU_WORKERS:
+                        surv = next_survivors(D)
+                        if not surv:
+                            if ts["status"] == "exhausted":
+                                stop_reason = "k range exhausted"
+                                can_submit = False
+                            break
+                        k = int(surv.pop(0))
+                        ck["pending_survivors"][str(D)] = surv
+                        if (k, n_tier) in proven_keys or (k, n_tier) in comp_keys:
+                            continue
+                        Nk = (k << n_tier) + 1
+                        if is_perfect_square(Nk):
+                            tested_comp.append({"k": k, "n": n_tier, "digits": len(dec_str(Nk)), "witness_a": None,
+                                                "tier": D, "engine": "square_check", "reason": "perfect square"})
+                            comp_keys.add((k, n_tier))
+                            ts["composite"] += 1
+                            continue
+                        ts["proofs_started"] += 1
+                        rem = max(30.0, compute_deadline - time.perf_counter())
+                        fut = ex.submit(run_prst_proth, prst_bin, k, n_tier, 1, rem)
+                        in_flight[fut] = k
+                    if not in_flight:
+                        if climbed:
+                            stop_reason = "proved >= 1 prime; climbing to next tier"
+                        elif now >= compute_deadline:
+                            stop_reason = "global compute budget reached"
+                        elif now >= tier_deadline:
+                            stop_reason = "tier time budget reached"
+                        elif ts["status"] == "exhausted":
+                            stop_reason = "k range exhausted"
+                        break
+                    done_futs, _ = cf_wait(list(in_flight.keys()), timeout=1.0, return_when=FIRST_COMPLETED)
+                    for fut in done_futs:
+                        k_done = in_flight.pop(fut)
+                        pr = fut.result()
+                        ts["proof_seconds"] = round(float(ts.get("proof_seconds", 0.0)) + float(pr["elapsed_s"]), 3)
+                        if pr["status"] == "prime":
+                            gv = gmp_proth_verify(k_done, n_tier)
+                            N_done = (k_done << n_tier) + 1
+                            ds = dec_str(N_done)
+                            rec = {"k": k_done, "n": n_tier, "digits": len(ds), "witness_a": gv["witness_a"],
+                                   "jacobi_a_N": gv["jacobi_a_N"], "gcd_a_N": gv["gcd_a_N"],
+                                   "tier_target_digits": D, "total_proof_s": pr["elapsed_s"],
+                                   "gmp_recheck_s": gv["elapsed_s"], "engine": "prst+gmp_verified",
+                                   "sessions": 1, "decimal_prefix_suffix": short_repr(k_done, n_tier),
+                                   "decimal_sha256": hashlib.sha256(ds.encode()).hexdigest(), "run": run_id}
+                            if len(ds) <= 20000:
+                                rec["decimal"] = ds
+                            if gv["passed"]:
+                                rec["label"] = "proven prime (Proth's theorem, deterministic; PRST + GMP verified)"
+                                if (k_done, n_tier) not in proven_keys:
+                                    proven.append(rec)
+                                proven_keys.add((k_done, n_tier))
+                                ts["proven"] += 1
+                                climbed = True
+                                finished_proofs.append({**{kk: v for kk, v in rec.items() if kk != "decimal"}, "result": "proven prime"})
+                                ck["history"].append({"run": run_id, "event": "proof_finished", "k": k_done, "n": n_tier,
+                                                      "tier": D, "result": "prime", "engine": "prst+gmp_verified", "utc": utc_now()})
+                                log("PROVEN " + json.dumps({kk: v for kk, v in rec.items() if kk != "decimal"}))
+                                save_all(force=True)
+                            else:
+                                errors.append(f"prst_gmp_mismatch:{k_done}:{n_tier}")
+                                log(f"ERROR: PRST claimed prime for k={k_done} n={n_tier} but GMP disagreed! Not recorded as prime.")
+                        elif pr["status"] == "composite":
+                            if (k_done, n_tier) not in comp_keys:
+                                comp_entry = {"k": k_done, "n": n_tier, "digits": int(math.floor(math.log10(k_done) + n_tier * math.log10(2))) + 1,
+                                              "witness_a": None, "tier": D, "proof_s": pr["elapsed_s"], "engine": "prst"}
+                                if pr.get("res64"):
+                                    comp_entry["res64"] = pr["res64"]
+                                if pr.get("factor"):
+                                    comp_entry["factor"] = pr["factor"]
+                                tested_comp.append(comp_entry)
+                                comp_keys.add((k_done, n_tier))
+                            ts["composite"] += 1
+                            finished_proofs.append({"k": k_done, "n": n_tier, "tier_target_digits": D,
+                                                    "total_proof_s": pr["elapsed_s"], "engine": "prst", "result": "composite"})
+                            if ts["composite"] <= 5 or ts["composite"] % 100 == 0:
+                                log(f"PRST_PROGRESS tier={D} composite={ts['composite']} last_k={k_done} dt={pr['elapsed_s']}s")
+                        else:
+                            log(f"PRST {pr['status']} on k={k_done} n={n_tier}: {pr['output'][:120]}")
+                            ck["pending_survivors"][str(D)].insert(0, k_done)
+                            if pr["status"] == "timeout":
+                                stop_reason = "global compute budget reached"
+                                can_submit = False
+                    if time.perf_counter() - last_save >= CKPT_EVERY_S:
+                        save_all(force=True)
+                        last_save = time.perf_counter()
+                save_all(force=True)
+        else:
+            while True:
+                now = time.perf_counter()
+                if now >= compute_deadline:
+                    stop_reason = "global compute budget reached"
+                    break
+                if now >= tier_deadline:
+                    stop_reason = "tier time budget reached"
+                    break
                 if ts["status"] == "exhausted":
                     stop_reason = "k range exhausted"
-                continue
-            k = int(surv.pop(0))
-            ck["pending_survivors"][str(D)] = surv
-            if (k, int(ts["n"])) in proven_keys or (k, int(ts["n"])) in comp_keys:
-                continue
-            Nk = (k << int(ts["n"])) + 1
-            if is_perfect_square(Nk):
-                if (k, int(ts["n"])) not in comp_keys:
-                    tested_comp.append({"k": k, "n": int(ts["n"]), "digits": len(dec_str(Nk)), "witness_a": None,
-                                        "tier": D, "reason": "perfect square"})
-                    comp_keys.add((k, int(ts["n"])))
-                ts["composite"] += 1
-                log(f"COMPOSITE k={k} n={ts['n']}: N is a perfect square")
-                continue
-            runner.start(k, int(ts["n"]), tier=D)
-            ts["proofs_started"] += 1
-            # An active proof is allowed to run past the tier deadline up to the global deadline,
-            # so a started proof is finished or checkpointed, never thrown away.
-            res = runner.run_until(deadline=compute_deadline)
-            if res != "done":
-                stop_reason = "global compute budget reached during proof (checkpointed)"
-                save_all(force=True)
-                act = ck["active"]
-                log(f"CHECKPOINTED k={act['k']} n={act['n']} at step {act['step_i']}/{act['total_steps']}")
-                break
-            passed = finish_active()
-            if passed and ts["proven"] > proven_before:
-                climbed = True
-                stop_reason = "proved >= 1 prime; climbing to next tier"
-                break
+                    break
+                surv = next_survivors(D)
+                if not surv:
+                    if ts["status"] == "exhausted":
+                        stop_reason = "k range exhausted"
+                    continue
+                k = int(surv.pop(0))
+                ck["pending_survivors"][str(D)] = surv
+                if (k, int(ts["n"])) in proven_keys or (k, int(ts["n"])) in comp_keys:
+                    continue
+                Nk = (k << int(ts["n"])) + 1
+                if is_perfect_square(Nk):
+                    if (k, int(ts["n"])) not in comp_keys:
+                        tested_comp.append({"k": k, "n": int(ts["n"]), "digits": len(dec_str(Nk)), "witness_a": None,
+                                            "tier": D, "reason": "perfect square"})
+                        comp_keys.add((k, int(ts["n"])))
+                    ts["composite"] += 1
+                    log(f"COMPOSITE k={k} n={ts['n']}: N is a perfect square")
+                    continue
+                runner.start(k, int(ts["n"]), tier=D)
+                ts["proofs_started"] += 1
+                # An active proof is allowed to run past the tier deadline up to the global deadline,
+                # so a started proof is finished or checkpointed, never thrown away.
+                res = runner.run_until(deadline=compute_deadline)
+                if res != "done":
+                    stop_reason = "global compute budget reached during proof (checkpointed)"
+                    save_all(force=True)
+                    act = ck["active"]
+                    log(f"CHECKPOINTED k={act['k']} n={act['n']} at step {act['step_i']}/{act['total_steps']}")
+                    break
+                passed = finish_active()
+                if passed and ts["proven"] > proven_before:
+                    climbed = True
+                    stop_reason = "proved >= 1 prime; climbing to next tier"
+                    break
         if ck.get("active") is not None:
             ts["status"] = "proof_in_progress_checkpointed"
         elif climbed:

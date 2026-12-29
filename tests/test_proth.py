@@ -372,5 +372,122 @@ class UpdateResults(unittest.TestCase):
             UPD.update(ds, repo=repo)
 
 
+
+class DeepStrideSieve(unittest.TestCase):
+    """Verify stride_sieve_proth and resieve_pending_proth never reject a prime (including p == N)."""
+
+    def test_stride_sieve_exact_small_n(self):
+        primes = GPU.odd_primes_up_to(500)
+        for mod in (GPU, CPU):
+            for n in range(1, 15):
+                count = max(1, (1 << n) // 2)
+                alive, _ = mod.stride_sieve_proth(1, count, n, primes)
+                for i in range(count):
+                    k = 1 + 2 * i
+                    N = (k << n) + 1
+                    if not alive[i]:
+                        self.assertFalse(is_prime(N), f"{mod.__name__} rejected prime k={k} n={n} N={N}")
+                        # Must be divisible by some p in primes with p < N
+                        self.assertTrue(any(int(p) < N and N % int(p) == 0 for p in primes),
+                                        f"No killer p < N for k={k} n={n} N={N}")
+                    else:
+                        # Must NOT be divisible by any p in primes with p < N
+                        self.assertFalse(any(int(p) < N and N % int(p) == 0 for p in primes),
+                                         f"Missed killer p < N for k={k} n={n} N={N}")
+
+    def test_resieve_pending_matches_direct(self):
+        primes = GPU.odd_primes_up_to(1000)
+        n = 12
+        pend = [k for k in range(1, 4096, 2) if k % 3 != 0]
+        kept = GPU.resieve_pending_proth(pend, n, primes)
+        expected = [k for k in pend if not any(int(p) < ((k << n) + 1) and ((k << n) + 1) % int(p) == 0 for p in primes)]
+        self.assertEqual(kept, expected)
+
+
+class PrstEngine(unittest.TestCase):
+    """Verify PRST wrapper + mandatory GMP re-verification when binary is present."""
+
+    @classmethod
+    def setUpClass(cls):
+        cand = Path("/workspace/prime-experiments/prst-test/prst_14.0.1888_260731_3106b01")
+        cls.prst_bin = str(cand) if cand.is_file() else GPU.find_prst_binary()
+
+    def test_prst_known_prime_and_gmp_reverify(self):
+        if not self.prst_bin:
+            self.skipTest("PRST binary not available locally")
+        res = GPU.run_prst_proth(self.prst_bin, 1008961, 33216, threads=1, timeout_s=30)
+        self.assertEqual(res["status"], "prime", res)
+        gv = GPU.gmp_proth_verify(1008961, 33216)
+        self.assertTrue(gv["passed"], gv)
+        self.assertEqual(gv["jacobi_a_N"], -1)
+        self.assertEqual(gv["gcd_a_N"], 1)
+
+    def test_prst_composites(self):
+        if not self.prst_bin:
+            self.skipTest("PRST binary not available locally")
+        r1 = GPU.run_prst_proth(self.prst_bin, 1008963, 33216, threads=1, timeout_s=30)
+        self.assertEqual(r1["status"], "composite", r1)
+        self.assertIsNotNone(r1["res64"])
+        r2 = GPU.run_prst_proth(self.prst_bin, 1000005, 66438, threads=1, timeout_s=30)
+        self.assertEqual(r2["status"], "composite", r2)
+        self.assertEqual(r2["factor"], 7)
+
+    def test_gpu_main_with_prst_parallel(self):
+        if not self.prst_bin:
+            self.skipTest("PRST binary not available locally")
+        old_env = os.environ.get("PROTH_PRST_BIN")
+        os.environ["PROTH_PRST_BIN"] = self.prst_bin
+        try:
+            helper = GpuKRange()
+            state, tested = helper._run_gpu_main(k_next=999001, pending=[])
+            self.assertTrue(all(k < GPU.GPU_K_LIMIT for k in tested))
+            self.assertGreater(len(tested), 0)
+        finally:
+            if old_env is None:
+                os.environ.pop("PROTH_PRST_BIN", None)
+            else:
+                os.environ["PROTH_PRST_BIN"] = old_env
+
+    def test_cpu_main_with_prst_parallel(self):
+        if not self.prst_bin:
+            self.skipTest("PRST binary not available locally")
+        inp = tempfile.mkdtemp(prefix="proth-cpu-in-", dir=_TMP)
+        out = tempfile.mkdtemp(prefix="proth-cpu-out-", dir=_TMP)
+        tiers = {str(D): {"tier_target_digits": D, "n": CPU.n_for_digits(D), "k_next": CPU.K_START,
+                          "candidates_generated": 0, "stensil_skips": 0, "sieve_rejected": 0,
+                          "sieve_survivors": 0, "proofs_started": 0, "proven": 1,
+                          "composite": 0, "proof_seconds": 0.0, "status": "proven_climbing"}
+                 for D in CPU.TIERS}
+        tiers["5000"].update({"k_next": CPU.K_START, "proven": 0, "status": "pending"})
+        ck = {"schema": "cerebrum-proth-cpu-checkpoint-v1", "status": "idle", "active": [],
+              "run_count": 0, "tiers": tiers, "pending_survivors": {}, "history": []}
+        Path(inp, "checkpoint_state_cpu.json").write_text(json.dumps(ck))
+        old_env = {k: os.environ.get(k) for k in ("PROTH_PRST_BIN", "PROTH_INPUT", "PROTH_OUT")}
+        os.environ["PROTH_PRST_BIN"] = self.prst_bin
+        os.environ["PROTH_INPUT"] = inp
+        os.environ["PROTH_OUT"] = out
+        import time as _time
+        attrs = {"TOTAL_BUDGET_S": 10.0, "SAFETY_MARGIN_S": 0.0, "TIER_BUDGET_S": 8.0,
+                 "T0": _time.perf_counter(), "OUT": out}
+        saved = {a: getattr(CPU, a) for a in attrs if hasattr(CPU, a)}
+        for a, v in attrs.items():
+            setattr(CPU, a, v)
+        try:
+            CPU.main()
+        finally:
+            for a, v in saved.items():
+                setattr(CPU, a, v)
+            for k, v in old_env.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        avoid = json.loads(Path(out, "avoid_boundaries_cpu.json").read_text())
+        comps = avoid.get("tested_composites_cpu", [])
+        self.assertGreater(len(comps), 0)
+        self.assertTrue(all(int(c["k"]) >= CPU.K_START for c in comps))
+        self.assertTrue(all(c.get("engine") == "prst" for c in comps))
+
+
 if __name__ == "__main__":
     unittest.main()

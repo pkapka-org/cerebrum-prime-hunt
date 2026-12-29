@@ -38,6 +38,8 @@ The first five experiments come from Piyush Kumar's spreadsheet. The sixth is an
 
 ## Proof Method
 
+**Fast proof engine & deep sieve (Dec 29 upgrade):** Both kernels now use [PRST](https://github.com/patnashev/prst) v14.0 (GWnum FFT Proth tester, fetched via `scripts/fetch_prst.sh` and supplied through the Kaggle checkpoint dataset) across 4 parallel CPU workers on both the CPU and GPU Kaggle sessions, paired with an exact stride sieve up to 10M–20M primes and expanded frontier tiers (up to 150,000 digits). Any candidate PRST reports as prime is deterministically re-verified with `libgmp` Proth's theorem before it is recorded as proven.
+
 **Proth's theorem.** Let N = k × 2^n + 1, where k is odd and 0 < k < 2^n. If an integer a satisfies
 
 a^((N−1)/2) ≡ −1 (mod N),
