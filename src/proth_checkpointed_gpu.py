@@ -42,6 +42,8 @@ LADDER_START_TIER = 5000
 CKPT_EVERY_S = 30.0
 CHUNK = 512
 TIERS = [2500, 5000, 10000, 20000, 35000, 50000]
+# The CPU kernel owns odd k >= 1,000,001 (its K_START); this kernel stays below that so the two never test the same k.
+GPU_K_LIMIT = int(os.environ.get("PROTH_GPU_K_LIMIT", 1000001))
 DATASET_SLUG = "cerebrum-proth-checkpoints"
 
 T0 = time.perf_counter()
@@ -964,13 +966,17 @@ def main():
     def next_survivors(D):
         """Return list of survivors to test for tier D, refilling via sieve when pending empty."""
         ts = tier_stats(D)
-        pend = ck["pending_survivors"].get(str(D), [])
+        pend = [x for x in ck["pending_survivors"].get(str(D), []) if int(x) < GPU_K_LIMIT]
+        ck["pending_survivors"][str(D)] = pend
         if pend:
             return pend
         n = int(ts["n"])
         batch = 200000
+        if int(ts["k_next"]) >= GPU_K_LIMIT:
+            ts["status"] = "exhausted"
+            return []
         K = np.arange(int(ts["k_next"]), int(ts["k_next"]) + 2 * batch, 2, dtype=np.int64)
-        K = K[(K < (1 << n)) & (K >= 1)]
+        K = K[(K < (1 << n)) & (K >= 1) & (K < GPU_K_LIMIT)]
         if len(K) == 0:
             ts["status"] = "exhausted"
             return []

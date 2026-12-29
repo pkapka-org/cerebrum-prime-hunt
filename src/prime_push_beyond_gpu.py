@@ -375,6 +375,11 @@ def proth_prove(k, n, deadline=None):
     then N is prime. Returns dict."""
     assert k % 2 == 1 and k < (1 << n)
     N = (k << n) + 1
+    r = math.isqrt(N)
+    if r * r == N:
+        # Jacobi(a, N) is never -1 for a perfect square, so the witness search below would never end.
+        # A square > 1 is composite.
+        return {"proven": False, "witnesses_tried": [], "perfect_square": True}
     tried = []
     witnesses = []
     a = 3
@@ -834,7 +839,7 @@ def main():
     # summary
     log("\n=== SUMMARY ===")
     if proven:
-        big = max(proven, key=lambda r: r["digits"])
+        big = max(proven, key=lambda r: (int(r["k"]) << int(r["n"])) + 1)  # exact value; digit counts can tie
         log(f"Largest deterministically proven Proth prime: k={big['k']} n={big['n']} digits={big['digits']} "
             f"witness a={big['witness_a']} proof_seconds={big['proof_seconds']}")
     log(f"Proth primes proven: {len(proven)}")
