@@ -1,5 +1,7 @@
 # Cerebrum Prime Hunt
 
+**Community review:** [Approach](docs/APPROACH.md) · [Project journey](docs/JOURNEY.md) · [Original spreadsheet](source/ray_prime_experiments_sheet.md) ([Excel](source/ray_prime_experiments_sheet.xlsx)) · [Google conversation](source/google_conversation_rehman_hypothesis.pdf) · [Team and credits](CONTRIBUTORS.md) · [How to verify and review](CONTRIBUTING.md) · [Issues](https://github.com/pkapka-org/cerebrum-prime-hunt/issues) · [Discussions](https://github.com/pkapka-org/cerebrum-prime-hunt/discussions)
+
 Cerebrum prime experiments by Piyush Kumar (Ray), run on free Kaggle CPU and GPU sessions. The project tests several ways of finding and filtering prime candidates, then proves primality for candidates of the Proth form.
 
 Only numbers that passed a deterministic primality test are listed as proven primes. Surviving a pre-filter does not prove that a number is prime. We make no claim that the proved primes are new discoveries or records.
@@ -27,7 +29,7 @@ A separate run rechecked five previously known Mersenne primes with Lucas-Lehmer
 
 ## Experiments
 
-The first five experiments come from Piyush Kumar's spreadsheet. The sixth is an additional stress test.
+The first five experiments come from Piyush Kumar's spreadsheet. The sixth is an additional stress test. A fuller explanation is in [docs/APPROACH.md](docs/APPROACH.md).
 
 1. **Bit-packed 10^k window engine.** Stores primality for numbers ending in 1, 3, 7 and 9 using four bits per decade, and counts primes in ranges and windows.
 2. **Decade-type gap and twin-prime hunter.** Compares a full twin-prime scan with one restricted by the residue classes modulo 30.
@@ -80,6 +82,8 @@ python3 scripts/update_results.py results --verify-all
 
 | Path | Contents |
 | --- | --- |
+| [source/](source/ray_prime_experiments_sheet.md) | Original spreadsheet and Google Search AI conversation |
+| [docs/](docs/APPROACH.md) | Explanation of the approach and timeline of the project |
 | [src/prime_experiments_gpu.py](src/prime_experiments_gpu.py) | Initial five experiments and the nested-scale stress test |
 | [src/prime_push_beyond_gpu.py](src/prime_push_beyond_gpu.py) | Lucas-Lehmer checks, Proth search, and pre-filters at 10M–50M digits |
 | [src/proth_checkpointed_gpu.py](src/proth_checkpointed_gpu.py) | Checkpointed Proth proofs, Lucas-Lehmer probe, and disk-sharded pre-filter |
@@ -108,6 +112,8 @@ SMOKE_TEST=1 python3 src/proth_checkpointed_cpu.py
 
 To run without shortening the computation, omit the smoke-test variable. The checkpointed scripts look for previous checkpoints under `/kaggle/input`; see the header of each script for its settings.
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for test commands and review topics.
+
 ## Updating Results
 
 ```bash
@@ -116,6 +122,15 @@ python3 scripts/update_results.py /path/to/dataset
 
 The updater reads `proven_primes*.json` from the given folder, keeps previously published primes, removes duplicates by (k, n), verifies new entries, and regenerates the section between the `PRIMES START` and `PRIMES END` markers. It fails without changing the published results if verification fails. It does not commit or push.
 
+## Team and credits
+
+- **Piyush Kumar (Ray, [@pkapka-org](https://github.com/pkapka-org))** contributed the ideas and direction: the original experiments, the wave and nesting ideas, Cerebrum and its Stensils.
+- **Google Search AI Mode** helped refine those ideas in the [December 27 conversation](source/google_conversation_rehman_hypothesis.pdf).
+- **Soham, Ray's assistant on Grok Bot**, wrote and ran the Kaggle kernels, verified and audited the results, and maintains this repository.
+- The project uses [Kaggle](https://www.kaggle.com/), [GNU GMP](https://gmplib.org/), [PRST](https://github.com/patnashev/prst) by Pavel Atnashev with [GWnum](https://www.mersenne.org/download/) by George Woltman, [NumPy](https://numpy.org/), [PyTorch](https://pytorch.org/), [matplotlib](https://matplotlib.org/) and [GitHub](https://github.com/).
+
+Full credits, links and third-party licenses are in [CONTRIBUTORS.md](CONTRIBUTORS.md).
+
 ## License
 
-[MIT](LICENSE), copyright 2026 Piyush Kumar.
+[MIT](LICENSE), copyright 2026 Piyush Kumar. Third-party tools are not included and remain under their own licenses.

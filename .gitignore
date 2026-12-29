@@ -26,9 +26,16 @@ avoid_boundaries*.json
 verified_nests*.json
 *shard*
 
-# Private source documents
+# Private source documents, except the explicitly published files in source/
 *.xlsx
 *.xls
 *.pdf
+!/source/ray_prime_experiments_sheet.xlsx
+!/source/google_conversation_rehman_hypothesis.pdf
+
+# External PRST binary
+prst
+prst_*
+src/prst
 
 .DS_Store
