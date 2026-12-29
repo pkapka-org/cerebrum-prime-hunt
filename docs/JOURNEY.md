@@ -47,10 +47,10 @@ Each number is k × 2^n + 1.
 ## December 29, 2026
 
 - **Morning, about 07:00.** CPU run 1 and GPU run 3 were collected. The CPU run had proved primes with 5,006 and 10,006 digits, both independently rechecked with Proth's theorem. GPU run 3 proved no new prime. The checkpoints were uploaded to the Kaggle dataset, and CPU run 2 and GPU run 4 were started with the CPU search reset to revisit unproven tiers.
-- **09:06.** This public repository was created with the code and verified results ([6d10f10](https://github.com/pkapka-org/cerebrum-prime-hunt/commit/6d10f10)).
-- **10:02.** GPU run 4 had finished without a new prime and had spent about 38 minutes on 10,000-digit candidates, although the CPU kernel had already proved a 10,006-digit prime. [b22ca78](https://github.com/pkapka-org/cerebrum-prime-hunt/commit/b22ca78) made the GPU kernel skip tiers already proven by the CPU. GPU run 5 started with that change.
-- **13:08.** GPU run 5 was collected at about 13:07: no new primes and no errors. Its results were published in [18a8adb](https://github.com/pkapka-org/cerebrum-prime-hunt/commit/18a8adb), and GPU run 6 started from the saved checkpoints.
-- **13:40.** CPU run 2 was collected: no new primes and no errors. [36401ae](https://github.com/pkapka-org/cerebrum-prime-hunt/commit/36401ae) changed the CPU kernel to cycle through unsolved tiers until its 11-hour session budget is used, and CPU run 3 started with that change.
+- **09:06.** This public repository was created with the code and verified results ([6d10f10](https://github.com/pkapka-org/waves-of-primes/commit/6d10f10)).
+- **10:02.** GPU run 4 had finished without a new prime and had spent about 38 minutes on 10,000-digit candidates, although the CPU kernel had already proved a 10,006-digit prime. [b22ca78](https://github.com/pkapka-org/waves-of-primes/commit/b22ca78) made the GPU kernel skip tiers already proven by the CPU. GPU run 5 started with that change.
+- **13:08.** GPU run 5 was collected at about 13:07: no new primes and no errors. Its results were published in [18a8adb](https://github.com/pkapka-org/waves-of-primes/commit/18a8adb), and GPU run 6 started from the saved checkpoints.
+- **13:40.** CPU run 2 was collected: no new primes and no errors. [36401ae](https://github.com/pkapka-org/waves-of-primes/commit/36401ae) changed the CPU kernel to cycle through unsolved tiers until its 11-hour session budget is used, and CPU run 3 started with that change.
 
 ### Audit and fixes
 
@@ -63,7 +63,7 @@ At Piyush Kumar's request, the search was audited for false primes and missed pr
 
 The search still does not enumerate every prime: it stops a tier after finding a prime and skips tiers already solved by the other kernel.
 
-The audit also found three minor bugs, fixed at 16:26 in [47af25b](https://github.com/pkapka-org/cerebrum-prime-hunt/commit/47af25b):
+The audit also found three minor bugs, fixed at 16:26 in [47af25b](https://github.com/pkapka-org/waves-of-primes/commit/47af25b):
 
 1. The GPU kernel could pass k = 1,000,001 and duplicate work in the CPU kernel's range. It now stops before that boundary.
 2. The older push-beyond kernel hung forever when given a perfect square.
@@ -73,7 +73,7 @@ None of these bugs could have produced a false prime or caused a prime to be rej
 
 ### PRST upgrade
 
-- **17:09–17:10.** GPU run 6 was collected with 111 composite results, no new primes and no errors. [d00ae1f](https://github.com/pkapka-org/cerebrum-prime-hunt/commit/d00ae1f) added PRST v14.0 as a faster proof engine, with every PRST prime rechecked by GMP. It also added four parallel proof workers to the GPU session, the deeper stride sieve, and tiers at 75,000, 100,000 and 150,000 digits. The test suite grew to 21 tests, all passing at that commit.
+- **17:09–17:10.** GPU run 6 was collected with 111 composite results, no new primes and no errors. [d00ae1f](https://github.com/pkapka-org/waves-of-primes/commit/d00ae1f) added PRST v14.0 as a faster proof engine, with every PRST prime rechecked by GMP. It also added four parallel proof workers to the GPU session, the deeper stride sieve, and tiers at 75,000, 100,000 and 150,000 digits. The test suite grew to 21 tests, all passing at that commit.
 - In benchmarks, PRST was about **10–16× faster than GMP at 10,000 digits** and about **30–58× faster at 50,000 digits**.
 - The PRST binary was added to the private Kaggle checkpoint dataset, and upgraded GPU run 7 was launched. The CPU kernel was scheduled to receive the same upgrade at its next relaunch.
 

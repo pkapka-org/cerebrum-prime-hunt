@@ -91,10 +91,10 @@ PRST and GWnum have [their own license terms](CONTRIBUTORS.md#tools-and-infrastr
 
 ## Filing an issue
 
-[Open a GitHub issue](https://github.com/pkapka-org/cerebrum-prime-hunt/issues/new). Please include:
+[Open a GitHub issue](https://github.com/pkapka-org/waves-of-primes/issues/new). Please include:
 
 - the file and, if relevant, the result file or commit;
 - what you expected and what happened;
 - the values of k, n or other inputs, and a command that reproduces the problem.
 
-Use [GitHub Discussions](https://github.com/pkapka-org/cerebrum-prime-hunt/discussions) for general questions and ideas. Pull requests are welcome; add or update tests for changes to the sieves, proofs or checkpoints. Do not include credentials or large checkpoint files.
+Use [GitHub Discussions](https://github.com/pkapka-org/waves-of-primes/discussions) for general questions and ideas. Pull requests are welcome; add or update tests for changes to the sieves, proofs or checkpoints. Do not include credentials or large checkpoint files.

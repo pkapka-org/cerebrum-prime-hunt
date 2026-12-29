@@ -131,7 +131,7 @@ Both current kernels search odd values of k, divided at **1,000,001**:
 - the GPU kernel searches odd k from 1 up to 999,999, that is, **k < 1,000,001**;
 - the CPU kernel searches odd **k ≥ 1,000,001**.
 
-Each kernel writes its own checkpoint files. At the start of a run, each reads the other's proven primes and skips tiers that the other has already solved. Before commit [47af25b](https://github.com/pkapka-org/cerebrum-prime-hunt/commit/47af25b), the GPU kernel could generate candidates beyond this boundary.
+Each kernel writes its own checkpoint files. At the start of a run, each reads the other's proven primes and skips tiers that the other has already solved. Before commit [47af25b](https://github.com/pkapka-org/waves-of-primes/commit/47af25b), the GPU kernel could generate candidates beyond this boundary.
 
 ## Tier ladder
 

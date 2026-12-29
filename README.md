@@ -1,6 +1,6 @@
-# Cerebrum Prime Hunt
+# Waves of Primes
 
-**Community review:** [Approach](docs/APPROACH.md) · [Project journey](docs/JOURNEY.md) · [Original spreadsheet](source/ray_prime_experiments_sheet.md) ([Excel](source/ray_prime_experiments_sheet.xlsx)) · [Google conversation](source/google_conversation_rehman_hypothesis.pdf) · [Team and credits](CONTRIBUTORS.md) · [How to verify and review](CONTRIBUTING.md) · [Issues](https://github.com/pkapka-org/cerebrum-prime-hunt/issues) · [Discussions](https://github.com/pkapka-org/cerebrum-prime-hunt/discussions)
+**Community review:** [Approach](docs/APPROACH.md) · [Project journey](docs/JOURNEY.md) · [Original spreadsheet](source/ray_prime_experiments_sheet.md) ([Excel](source/ray_prime_experiments_sheet.xlsx)) · [Google conversation](source/google_conversation_rehman_hypothesis.pdf) · [Team and credits](CONTRIBUTORS.md) · [How to verify and review](CONTRIBUTING.md) · [Issues](https://github.com/pkapka-org/waves-of-primes/issues) · [Discussions](https://github.com/pkapka-org/waves-of-primes/discussions)
 
 Cerebrum prime experiments by Piyush Kumar (Ray), run on free Kaggle CPU and GPU sessions. The project tests several ways of finding and filtering prime candidates, then proves primality for candidates of the Proth form.
 
