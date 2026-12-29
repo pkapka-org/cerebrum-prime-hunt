@@ -530,6 +530,27 @@ def main():
                                         "candidates_generated": 0, "stensil_skips": 0, "sieve_rejected": 0,
                                         "sieve_survivors": 0, "proofs_started": 0, "proven": 0, "composite": 0,
                                         "proof_seconds": 0.0, "status": "pending"})
+    # Skip tiers already solved by the GPU kernel, after checking the proof.
+    for p in gpu_proven:
+        try:
+            k_gpu, n_gpu, a_gpu = int(p["k"]), int(p["n"]), int(p["witness_a"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        for D in TIERS:
+            ts_gpu = ck["tiers"][str(D)]
+            if int(ts_gpu["n"]) != n_gpu or ts_gpu.get("proven", 0) >= 1:
+                continue
+            if k_gpu < 1 or k_gpu % 2 != 1 or n_gpu < 1 or k_gpu >= (1 << n_gpu):
+                continue
+            N_gpu = (k_gpu << n_gpu) + 1
+            if gcd(a_gpu, N_gpu) != 1:
+                continue
+            if big_powmod(a_gpu, k_gpu << (n_gpu - 1), N_gpu) == N_gpu - 1:
+                ts_gpu["proven"] = 1
+                ts_gpu["status"] = "proven_climbing"
+                ts_gpu["proven_by_gpu"] = {"k": k_gpu, "n": n_gpu, "witness_a": a_gpu}
+                log(f"Tier {D}: verified GPU-found prime k={k_gpu} n={n_gpu}; skipping this tier")
+
     for act in ck["active"]:
         act["sessions"] = int(act.get("sessions", 1)) + 1
     if ck["active"]:
@@ -641,7 +662,9 @@ def main():
     errors = []
     try:
         # resumed jobs keep their tier; new work follows the ladder
-        ti = int(ck.get("current_tier_index", 0))
+        # Each new session starts at the smallest unsolved tier.
+        # pick_tier skips every tier that already has a proven prime.
+        ti = 0
         resumed_jobs = list(ck["active"])
         ck["active"] = list(resumed_jobs)
         active = {id(j): j for j in resumed_jobs}
@@ -661,14 +684,23 @@ def main():
 
         def pick_tier():
             nonlocal ladder_ti
-            while ladder_ti < len(TIERS):
-                D = TIERS[ladder_ti]
-                ts = ck["tiers"][str(D)]
-                if ts.get("proven", 0) >= 1 or ts.get("status") == "exhausted" or D in climbed_tiers:
-                    ladder_ti += 1
-                    continue
-                return D
-            return None
+            while True:
+                while ladder_ti < len(TIERS):
+                    D = TIERS[ladder_ti]
+                    ts = ck["tiers"][str(D)]
+                    if (ts.get("proven", 0) >= 1 or ts.get("status") == "exhausted"
+                            or D in climbed_tiers):
+                        ladder_ti += 1
+                        continue
+                    return D
+                available = [D for D in TIERS
+                             if ck["tiers"][str(D)].get("proven", 0) < 1
+                             and ck["tiers"][str(D)].get("status") != "exhausted"]
+                if not available:
+                    return None
+                # Keep using the remaining session time on unsolved tiers.
+                climbed_tiers.clear()
+                ladder_ti = 0
 
         current_tier = pick_tier()
         if current_tier is not None:
