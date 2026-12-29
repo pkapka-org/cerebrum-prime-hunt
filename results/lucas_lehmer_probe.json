@@ -2,13 +2,13 @@
   "p": 140000041,
   "M_p": "2^140000041 - 1",
   "digits": 42144212,
-  "iteration": 2028,
+  "iteration": 2720,
   "total_iterations": 140000039,
-  "fraction_done": 1.4485710250409287e-05,
-  "residue_bytes": 17500006,
-  "residue_sha256": "6f03f1739935c9122cc78daabb9fff22f00c8258c77777a46f8b46c55b84716e",
+  "fraction_done": 1.942856601632804e-05,
+  "residue_bytes": 17500005,
+  "residue_sha256": "3b3a42f1b957fbf57d6168e5a79f69fcd5bdcacf07e7f35015aa4d7345761e4c",
   "residue_format": "little-endian bytes of s_iteration",
   "completed": false,
   "label": "partial Lucas-Lehmer run, checkpointed; NOT a primality result",
-  "updated_utc": "2026-12-29T03:59:03Z"
+  "updated_utc": "2026-12-29T07:10:34Z"
 }
