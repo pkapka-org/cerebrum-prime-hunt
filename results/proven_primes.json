@@ -1,11 +1,11 @@
 {
   "description": "Numbers deterministically proven prime by Proth's theorem: N = k*2^n + 1, k odd, 0 < k < 2^n, and a^((N-1)/2) == -1 (mod N).",
-  "count": 10,
+  "count": 11,
   "largest_proven": {
-    "k": 31243,
+    "k": 1026075,
     "n": 249142,
-    "witness_a": 3,
-    "digits": 75004
+    "witness_a": 7,
+    "digits": 75006
   },
   "proth_proven": [
     {
@@ -96,6 +96,15 @@
       "digits": 75004,
       "decimal_prefix_suffix": "512781613342209982719976691129...276778693970119670085055414273",
       "decimal_sha256": "a5609adf12e75ae1e50b727c64798114d44670e1e8ca04fff7fc84b9325ce1ac",
+      "label": "proven prime (Proth's theorem, deterministic)"
+    },
+    {
+      "k": 1026075,
+      "n": 249142,
+      "witness_a": 7,
+      "digits": 75006,
+      "decimal_prefix_suffix": "168406489104794068437538035192...068229632730228866706885836801",
+      "decimal_sha256": "0f582f1fb4f9847afba8b4920a09e9bd2f965a88c6b22d579b9a88d2f0222c87",
       "label": "proven prime (Proth's theorem, deterministic)"
     }
   ]
