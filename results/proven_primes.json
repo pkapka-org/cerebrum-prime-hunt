@@ -1,11 +1,11 @@
 {
   "description": "Numbers deterministically proven prime by Proth's theorem: N = k*2^n + 1, k odd, 0 < k < 2^n, and a^((N-1)/2) == -1 (mod N).",
-  "count": 8,
+  "count": 10,
   "largest_proven": {
-    "k": 14421,
-    "n": 116265,
-    "witness_a": 5,
-    "digits": 35004
+    "k": 31243,
+    "n": 249142,
+    "witness_a": 3,
+    "digits": 75004
   },
   "proth_proven": [
     {
@@ -78,6 +78,24 @@
       "digits": 35004,
       "decimal_prefix_suffix": "257894006763307564222948441008...541546761327981188287322652673",
       "decimal_sha256": "f6836fdc07fc3296acfabe2fcf301409b7db3b3041deca3005f6d4f72165359a",
+      "label": "proven prime (Proth's theorem, deterministic)"
+    },
+    {
+      "k": 1040299,
+      "n": 166094,
+      "witness_a": 3,
+      "digits": 50006,
+      "decimal_prefix_suffix": "196452696507465490362359902265...861217651643854225093863407617",
+      "decimal_sha256": "3aaad5167c9614aa5afcf953811cc73e17c95b7bc850ba8ea556400d691830c1",
+      "label": "proven prime (Proth's theorem, deterministic)"
+    },
+    {
+      "k": 31243,
+      "n": 249142,
+      "witness_a": 3,
+      "digits": 75004,
+      "decimal_prefix_suffix": "512781613342209982719976691129...276778693970119670085055414273",
+      "decimal_sha256": "a5609adf12e75ae1e50b727c64798114d44670e1e8ca04fff7fc84b9325ce1ac",
       "label": "proven prime (Proth's theorem, deterministic)"
     }
   ]

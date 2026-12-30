@@ -13,7 +13,7 @@ Only numbers that passed a deterministic primality test are listed as proven pri
 Each number is **N = k × 2^n + 1**. The full list is also available as [JSON](results/proven_primes.json) and [CSV](results/proven_primes.csv).
 
 <!-- PRIMES START -->
-8 Proth primes proven.
+10 Proth primes proven.
 
 | k | n | Witness a | Digits |
 | ---: | ---: | ---: | ---: |
@@ -24,7 +24,9 @@ Each number is **N = k × 2^n + 1**. The full list is also available as [JSON](r
 | 1001549 | 16607 | 3 | 5,006 |
 | 1008961 | 33216 | 3 | 10,006 |
 | 116733 | 66436 | 7 | 20,005 |
-| 14421 | 116265 | 5 | 35,004 (largest) |
+| 14421 | 116265 | 5 | 35,004 |
+| 1040299 | 166094 | 3 | 50,006 |
+| 31243 | 249142 | 3 | 75,004 (largest) |
 <!-- PRIMES END -->
 
 A separate run rechecked five previously known Mersenne primes with Lucas-Lehmer (exponents 1,279, 4,423, 9,689, 19,937 and 44,497). Those are [listed separately](results/runs/02_known_mersenne_check.json).
