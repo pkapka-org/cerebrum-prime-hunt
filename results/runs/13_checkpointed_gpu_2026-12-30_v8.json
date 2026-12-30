@@ -1,0 +1,136 @@
+{
+  "run": 8,
+  "kernel": "gpu",
+  "total_seconds": 10636.33,
+  "progress": {
+    "schema": 1,
+    "note": "Test counts cover this run only. Sieve percentages are cumulative at the end of the run. Timed-out tests and sieve survivors are unproven.",
+    "runtime_seconds": 10636.33,
+    "candidates_tested": 2486,
+    "composite": 2485,
+    "proven": 1,
+    "unproven_candidates": 0,
+    "timeouts": 4,
+    "errors": 0,
+    "saved_unfinished_tests": 0,
+    "reported_prime_candidates": {
+      "75000": [
+        {
+          "k": 31243,
+          "n": 249142,
+          "witness_a": 3,
+          "digits": 75004
+        }
+      ]
+    },
+    "tiers": {
+      "50000": {
+        "candidates_tested": 1887,
+        "composite": 1887,
+        "proven": 0,
+        "unproven_candidates": 0,
+        "timeouts": 0,
+        "sieve_rejection_pct": 93.061
+      },
+      "75000": {
+        "candidates_tested": 375,
+        "composite": 374,
+        "proven": 1,
+        "unproven_candidates": 0,
+        "timeouts": 0,
+        "sieve_rejection_pct": 93.3
+      },
+      "100000": {
+        "candidates_tested": 224,
+        "composite": 224,
+        "proven": 0,
+        "unproven_candidates": 0,
+        "timeouts": 4,
+        "sieve_rejection_pct": 93.332
+      }
+    },
+    "cumulative_tiers": {
+      "2500": {
+        "n": 8302,
+        "candidates_filtered": 200000,
+        "rejected_by_filters": 180203,
+        "sieve_rejection_pct": 90.102,
+        "cumulative_composite": 183
+      },
+      "5000": {
+        "n": 16607,
+        "candidates_filtered": 200000,
+        "rejected_by_filters": 180249,
+        "sieve_rejection_pct": 90.124,
+        "cumulative_composite": 388
+      },
+      "10000": {
+        "n": 33216,
+        "candidates_filtered": 200000,
+        "rejected_by_filters": 180221,
+        "sieve_rejection_pct": 90.111,
+        "cumulative_composite": 1328
+      },
+      "20000": {
+        "n": 66436,
+        "candidates_filtered": 200000,
+        "rejected_by_filters": 185921,
+        "sieve_rejection_pct": 92.96,
+        "cumulative_composite": 4186,
+        "sieve_limit": 10000000
+      },
+      "35000": {
+        "n": 116265,
+        "candidates_filtered": 200000,
+        "rejected_by_filters": 186079,
+        "sieve_rejection_pct": 93.04,
+        "cumulative_composite": 529,
+        "sieve_limit": 10000000
+      },
+      "50000": {
+        "n": 166094,
+        "candidates_filtered": 200000,
+        "rejected_by_filters": 186123,
+        "sieve_rejection_pct": 93.061,
+        "cumulative_composite": 3910,
+        "sieve_limit": 10000000
+      },
+      "75000": {
+        "n": 249142,
+        "candidates_filtered": 200000,
+        "rejected_by_filters": 186600,
+        "sieve_rejection_pct": 93.3,
+        "cumulative_composite": 1046,
+        "sieve_limit": 20000000
+      },
+      "100000": {
+        "n": 332190,
+        "candidates_filtered": 200000,
+        "rejected_by_filters": 186663,
+        "sieve_rejection_pct": 93.332,
+        "cumulative_composite": 224,
+        "sieve_limit": 20000000
+      },
+      "150000": {
+        "n": 498286,
+        "candidates_filtered": 0,
+        "rejected_by_filters": 0,
+        "sieve_rejection_pct": null,
+        "cumulative_composite": 0
+      }
+    },
+    "lucas_lehmer_probe": {
+      "p": 140000041,
+      "iteration": 3648,
+      "total_iterations": 140000039,
+      "label": "Lucas-Lehmer probe progress; not itself a primality result"
+    },
+    "nested_prefilter": {
+      "100000000": {
+        "rounds_completed": 1,
+        "last_round_survivors": 137,
+        "label": "pre-filter survivors; unproven"
+      }
+    }
+  }
+}

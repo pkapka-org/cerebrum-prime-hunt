@@ -225,5 +225,121 @@
       "started_utc": "2026-12-28T12:22:56Z",
       "sessions": 1
     }
-  ]
+  ],
+  "progress": {
+    "schema": 1,
+    "note": "Test counts cover this run only. Sieve percentages are cumulative at the end of the run. Timed-out tests and sieve survivors are unproven.",
+    "runtime_seconds": 1740.23,
+    "candidates_tested": 577,
+    "composite": 576,
+    "proven": 1,
+    "unproven_candidates": 0,
+    "timeouts": 0,
+    "errors": 0,
+    "saved_unfinished_tests": 1,
+    "reported_prime_candidates": {
+      "2500": [
+        {
+          "k": 3673,
+          "n": 8302,
+          "witness_a": 3,
+          "digits": 2503
+        }
+      ]
+    },
+    "tiers": {
+      "2500": {
+        "candidates_tested": 184,
+        "composite": 183,
+        "proven": 1,
+        "unproven_candidates": 0,
+        "timeouts": 0,
+        "sieve_rejection_pct": 90.102
+      },
+      "5000": {
+        "candidates_tested": 317,
+        "composite": 317,
+        "proven": 0,
+        "unproven_candidates": 0,
+        "timeouts": 0,
+        "sieve_rejection_pct": 90.124
+      },
+      "10000": {
+        "candidates_tested": 61,
+        "composite": 61,
+        "proven": 0,
+        "unproven_candidates": 0,
+        "timeouts": 0,
+        "sieve_rejection_pct": 90.111
+      },
+      "20000": {
+        "candidates_tested": 11,
+        "composite": 11,
+        "proven": 0,
+        "unproven_candidates": 0,
+        "timeouts": 0,
+        "sieve_rejection_pct": 90.067
+      },
+      "35000": {
+        "candidates_tested": 3,
+        "composite": 3,
+        "proven": 0,
+        "unproven_candidates": 0,
+        "timeouts": 0,
+        "sieve_rejection_pct": 90.1
+      },
+      "50000": {
+        "candidates_tested": 1,
+        "composite": 1,
+        "proven": 0,
+        "unproven_candidates": 0,
+        "timeouts": 0,
+        "sieve_rejection_pct": 90.056
+      }
+    },
+    "cumulative_tiers": {
+      "2500": {
+        "n": 8302,
+        "candidates_filtered": 200000,
+        "rejected_by_filters": 180203,
+        "sieve_rejection_pct": 90.102,
+        "cumulative_composite": 183
+      },
+      "5000": {
+        "n": 16607,
+        "candidates_filtered": 200000,
+        "rejected_by_filters": 180249,
+        "sieve_rejection_pct": 90.124,
+        "cumulative_composite": 317
+      },
+      "10000": {
+        "n": 33216,
+        "candidates_filtered": 200000,
+        "rejected_by_filters": 180221,
+        "sieve_rejection_pct": 90.111,
+        "cumulative_composite": 61
+      },
+      "20000": {
+        "n": 66436,
+        "candidates_filtered": 200000,
+        "rejected_by_filters": 180133,
+        "sieve_rejection_pct": 90.067,
+        "cumulative_composite": 11
+      },
+      "35000": {
+        "n": 116265,
+        "candidates_filtered": 200000,
+        "rejected_by_filters": 180201,
+        "sieve_rejection_pct": 90.1,
+        "cumulative_composite": 3
+      },
+      "50000": {
+        "n": 166094,
+        "candidates_filtered": 200000,
+        "rejected_by_filters": 180113,
+        "sieve_rejection_pct": 90.056,
+        "cumulative_composite": 1
+      }
+    }
+  }
 }

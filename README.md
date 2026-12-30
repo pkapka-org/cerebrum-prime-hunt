@@ -8,6 +8,8 @@ Only numbers that passed a deterministic primality test are listed as proven pri
 
 **Status:** runs continue through January 2, 2027. The [CPU notebook](https://www.kaggle.com/code/pkapkaorg/cerebrum-proth-checkpointed-cpu) and [GPU notebook](https://www.kaggle.com/code/pkapkaorg/cerebrum-proth-checkpointed-gpu) are public; the checkpoint dataset remains private.
 
+**Incremental progress:** [Progress by tier and run](results/PROGRESS.md) shows CPU and GPU results from every collected run, including tiers where no prime has been proven yet, plus any live snapshots (unverified).
+
 ## Proven Primes
 
 Each number is **N = k × 2^n + 1**. The full list is also available as [JSON](results/proven_primes.json) and [CSV](results/proven_primes.csv).
@@ -94,6 +96,7 @@ python3 scripts/update_results.py results --verify-all
 | [src/proth_checkpointed_gpu.py](src/proth_checkpointed_gpu.py) | Checkpointed Proth proofs, Lucas-Lehmer probe, and disk-sharded pre-filter |
 | [src/proth_checkpointed_cpu.py](src/proth_checkpointed_cpu.py) | Parallel CPU version of the checkpointed Proth search |
 | [results/](results/) | Merged proven primes and summaries of the collected runs |
+| [results/PROGRESS.md](results/PROGRESS.md) | Incremental CPU and GPU progress by tier and run |
 | [scripts/update_results.py](scripts/update_results.py) | Merge and verify new results, then update the table above |
 
 Large checkpoints, pre-filter shards and logs are not included.
@@ -120,6 +123,15 @@ To run without shortening the computation, omit the smoke-test variable. The che
 See [CONTRIBUTING.md](CONTRIBUTING.md) for test commands and review topics.
 
 ## Updating Results
+
+To publish incremental progress, including runs without new primes, run:
+
+```bash
+python3 scripts/update_progress.py /path/to/collected-outputs --live
+```
+
+This backfills compact summaries in results/runs and updates [incremental progress](results/PROGRESS.md). It does not commit or push.
+
 
 ```bash
 python3 scripts/update_results.py /path/to/dataset
