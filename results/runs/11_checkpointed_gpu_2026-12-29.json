@@ -1,0 +1,28 @@
+{
+  "run": 7,
+  "device": "Kaggle GPU (Tesla T4)",
+  "finished_utc": "2026-12-29T15:59:00Z",
+  "proofs_finished": 6877,
+  "proven_primes": 2,
+  "composite": 6875,
+  "new_proven_primes": [
+    {
+      "k": 116733,
+      "n": 66436,
+      "witness_a": 7,
+      "digits": 20005
+    },
+    {
+      "k": 14421,
+      "n": 116265,
+      "witness_a": 5,
+      "digits": 35004
+    }
+  ],
+  "total_seconds": 10610.92,
+  "lucas_lehmer_probe": {
+    "p": 140000041,
+    "iteration": 3512,
+    "status": "partial; not a primality result"
+  }
+}

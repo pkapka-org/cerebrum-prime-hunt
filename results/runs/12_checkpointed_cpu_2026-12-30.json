@@ -1,0 +1,9 @@
+{
+  "run": 3,
+  "device": "Kaggle CPU",
+  "finished_utc": "2026-12-29T19:06:00Z",
+  "proofs_finished": 1134,
+  "proven_primes": 0,
+  "composite": 1134,
+  "total_seconds": 39315.06
+}

@@ -6,14 +6,14 @@ Cerebrum prime experiments by Piyush Kumar (Ray), run on free Kaggle CPU and GPU
 
 Only numbers that passed a deterministic primality test are listed as proven primes. Surviving a pre-filter does not prove that a number is prime. We make no claim that the proved primes are new discoveries or records.
 
-**Status:** runs continue through January 2, 2027. The Kaggle notebooks for these runs are private.
+**Status:** runs continue through January 2, 2027. The [CPU notebook](https://www.kaggle.com/code/pkapkaorg/cerebrum-proth-checkpointed-cpu) and [GPU notebook](https://www.kaggle.com/code/pkapkaorg/cerebrum-proth-checkpointed-gpu) are public; the checkpoint dataset remains private.
 
 ## Proven Primes
 
 Each number is **N = k × 2^n + 1**. The full list is also available as [JSON](results/proven_primes.json) and [CSV](results/proven_primes.csv).
 
 <!-- PRIMES START -->
-6 Proth primes proven.
+8 Proth primes proven.
 
 | k | n | Witness a | Digits |
 | ---: | ---: | ---: | ---: |
@@ -22,7 +22,9 @@ Each number is **N = k × 2^n + 1**. The full list is also available as [JSON](r
 | 3673 | 8302 | 3 | 2,503 |
 | 7931 | 16607 | 3 | 5,004 |
 | 1001549 | 16607 | 3 | 5,006 |
-| 1008961 | 33216 | 3 | 10,006 (largest) |
+| 1008961 | 33216 | 3 | 10,006 |
+| 116733 | 66436 | 7 | 20,005 |
+| 14421 | 116265 | 5 | 35,004 (largest) |
 <!-- PRIMES END -->
 
 A separate run rechecked five previously known Mersenne primes with Lucas-Lehmer (exponents 1,279, 4,423, 9,689, 19,937 and 44,497). Those are [listed separately](results/runs/02_known_mersenne_check.json).
