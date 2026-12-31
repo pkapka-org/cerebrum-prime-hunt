@@ -33,8 +33,8 @@ Latest collected run: [CPU 5](runs/15_checkpointed_cpu_2026-12-31_v5.json).
 | 35,000 | Proven prime found (35,004 digits) | 449 | 449 | 0 | 0 | 200,000 | 90.04% |
 | 50,000 | Proven prime found (50,006 digits) | 1,435 | 1,434 | 1 | 0 | 200,000 | 93.05% |
 | 75,000 | Proven prime found (75,004, 75,006 digits) | 899 | 898 | 1 | 0 | 200,000 | 93.28% |
-| 100,000 | Still searching; no proven prime yet | 1,508 | 1,508 | 0 | 0 | 200,000 | 93.34% |
-| 150,000 | Still searching; no proven prime yet | 440 | 440 | 0 | 8 | 200,000 | 93.37% |
+| 100,000 | Still searching; no proven prime yet; see live snapshot | 1,508 | 1,508 | 0 | 0 | 200,000 | 93.34% |
+| 150,000 | Still searching; no proven prime yet; see live snapshot | 440 | 440 | 0 | 8 | 200,000 | 93.37% |
 | **Total** | | **7,002** | **6,998** | **4** | **8** | **1,600,000** | **91.67%** |
 
 ### GPU
@@ -60,7 +60,12 @@ These snapshots are read from Kaggle logs. They are excluded from the collected 
 
 ### CPU live status
 
-Queued on Kaggle; no live progress captured.
+**CPU 6: running. Live data below is unverified.**
+
+| Tier (digits) | Cumulative composite count reported | Additional composites since previous run (at least) | Logged timeouts | Live prime candidates (unproven) |
+| ---: | ---: | ---: | ---: | --- |
+| 100,000 | 2,000 | 492 | 0 | — |
+| 150,000 | 500 | 60 | 0 | — |
 
 ### GPU live status
 
