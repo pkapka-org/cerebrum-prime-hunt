@@ -2,15 +2,10 @@
   "CPU": {
     "status": "running",
     "label": "live; unverified",
-    "run": 6,
+    "run": 7,
     "tiers": {
       "100000": {
-        "cumulative_composite_reported": 2200,
-        "timeouts": 0,
-        "unproven_prime_candidates": []
-      },
-      "150000": {
-        "cumulative_composite_reported": 700,
+        "cumulative_composite_reported": 2600,
         "timeouts": 0,
         "unproven_prime_candidates": []
       }

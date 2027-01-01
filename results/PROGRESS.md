@@ -7,9 +7,9 @@ Only the numbers in [proven primes](proven_primes.json) are listed as proven pri
 ## Totals
 
 - **11** deterministically proven Proth primes are published.
-- **19,530** primality tests completed: **19,514** composite and **11** published proven primes.
-- Of these, **18,801** tests completed in 13 checkpointed runs, and **729** in the earlier [push-beyond run](runs/02_push_beyond.json).
-- Checkpointed runs recorded **12** test timeouts and used **65h 16m 55s** of combined CPU-session and GPU-session time.
+- **20,918** primality tests completed: **20,902** composite and **11** published proven primes.
+- Of these, **20,189** tests completed in 14 checkpointed runs, and **729** in the earlier [push-beyond run](runs/02_push_beyond.json).
+- Checkpointed runs recorded **16** test timeouts and used **76h 12m 17s** of combined CPU-session and GPU-session time.
 - **5** collected test results are unproven.
 
 Live snapshots are excluded from these totals. The GPU kernel searches k below 1,000,001; the CPU kernel searches k from 1,000,001 upward.
@@ -22,7 +22,7 @@ Filter counts are the latest cumulative counts for each kernel and tier. "Filter
 
 ### CPU
 
-Latest collected run: [CPU 5](runs/15_checkpointed_cpu_2026-12-31_v5.json).
+Latest collected run: [CPU 6](runs/16_checkpointed_cpu_2027-01-01_v6.json).
 
 | Tier (digits) | Status | Tests completed | Composite | Proven by this kernel | Timeouts | Candidates filtered | Filtered out |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -33,9 +33,9 @@ Latest collected run: [CPU 5](runs/15_checkpointed_cpu_2026-12-31_v5.json).
 | 35,000 | Proven prime found (35,004 digits) | 449 | 449 | 0 | 0 | 200,000 | 90.04% |
 | 50,000 | Proven prime found (50,006 digits) | 1,435 | 1,434 | 1 | 0 | 200,000 | 93.05% |
 | 75,000 | Proven prime found (75,004, 75,006 digits) | 899 | 898 | 1 | 0 | 200,000 | 93.28% |
-| 100,000 | Still searching; no proven prime yet; see live snapshot | 1,508 | 1,508 | 0 | 0 | 200,000 | 93.34% |
-| 150,000 | Still searching; no proven prime yet; see live snapshot | 440 | 440 | 0 | 8 | 200,000 | 93.37% |
-| **Total** | | **7,002** | **6,998** | **4** | **8** | **1,600,000** | **91.67%** |
+| 100,000 | Still searching; no proven prime yet; see live snapshot | 2,540 | 2,540 | 0 | 0 | 200,000 | 93.34% |
+| 150,000 | Still searching; no proven prime yet | 796 | 796 | 0 | 12 | 200,000 | 93.37% |
+| **Total** | | **8,390** | **8,386** | **4** | **12** | **1,600,000** | **91.67%** |
 
 ### GPU
 
@@ -60,12 +60,11 @@ These snapshots are read from Kaggle logs. They are excluded from the collected 
 
 ### CPU live status
 
-**CPU 6: running. Live data below is unverified.**
+**CPU 7: running. Live data below is unverified.**
 
 | Tier (digits) | Cumulative composite count reported | Additional composites since previous run (at least) | Logged timeouts | Live prime candidates (unproven) |
 | ---: | ---: | ---: | ---: | --- |
-| 100,000 | 2,200 | 692 | 0 | — |
-| 150,000 | 700 | 260 | 0 | — |
+| 100,000 | 2,600 | 60 | 0 | — |
 
 ### GPU live status
 
@@ -89,6 +88,7 @@ Queued on Kaggle; no live progress captured.
 | [GPU 8](runs/13_checkpointed_gpu_2026-12-30_v8.json) | 2,486 | 2,485 | 1 | 0 | 4 | 2h 57m 16s |
 | [CPU 4](runs/14_checkpointed_cpu_2026-12-30_v4.json) | 3,034 | 3,032 | 2 | 0 | 4 | 10h 55m 00s |
 | [CPU 5](runs/15_checkpointed_cpu_2026-12-31_v5.json) | 1,076 | 1,076 | 0 | 0 | 4 | 10h 55m 00s |
+| [CPU 6](runs/16_checkpointed_cpu_2027-01-01_v6.json) | 1,388 | 1,388 | 0 | 0 | 4 | 10h 55m 23s |
 
 ### Collected runs by tier
 
@@ -247,6 +247,16 @@ Each row shows one run's completed tests at that tier. The filter percentage is 
 
 </details>
 
+<details>
+<summary>CPU 6 — 1,388 tests completed, 4 timeouts</summary>
+
+| Tier (digits) | Tests completed | Composite | Proven | Unproven test results | Timeouts | Filtered out |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100,000 | 1,032 | 1,032 | 0 | 0 | 0 | 93.34% |
+| 150,000 | 356 | 356 | 0 | 0 | 4 | 93.37% |
+
+</details>
+
 ## Milestone history
 
 - Initial experiments and the nested-scale stress test were run ([results](runs/01_initial_experiments.json)).
@@ -257,8 +267,8 @@ Each row shows one run's completed tests at that tier. The filter percentage is 
 - [GPU 7](runs/11_checkpointed_gpu_2026-12-29.json): proved 2 primes with **20,005, 35,004 digits**; new largest size.
 - [GPU 8](runs/13_checkpointed_gpu_2026-12-30_v8.json): proved 1 prime with **75,004 digits**; new largest size.
 - [CPU 4](runs/14_checkpointed_cpu_2026-12-30_v4.json): proved 2 primes with **50,006, 75,006 digits**; new largest size.
-- 100,000-digit tier: 1,732 collected primality tests completed; no proven prime yet.
-- 150,000-digit tier: 440 collected primality tests completed; no proven prime yet.
+- 100,000-digit tier: 2,764 collected primality tests completed; no proven prime yet.
+- 150,000-digit tier: 796 collected primality tests completed; no proven prime yet.
 
 ## Other experiments
 
