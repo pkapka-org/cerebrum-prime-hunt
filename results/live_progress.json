@@ -5,12 +5,12 @@
     "run": 7,
     "tiers": {
       "100000": {
-        "cumulative_composite_reported": 2800,
+        "cumulative_composite_reported": 3100,
         "timeouts": 0,
         "unproven_prime_candidates": []
       },
       "150000": {
-        "cumulative_composite_reported": 800,
+        "cumulative_composite_reported": 900,
         "timeouts": 0,
         "unproven_prime_candidates": []
       }

@@ -64,8 +64,8 @@ These snapshots are read from Kaggle logs. They are excluded from the collected 
 
 | Tier (digits) | Cumulative composite count reported | Additional composites since previous run (at least) | Logged timeouts | Live prime candidates (unproven) |
 | ---: | ---: | ---: | ---: | --- |
-| 100,000 | 2,800 | 260 | 0 | — |
-| 150,000 | 800 | 4 | 0 | — |
+| 100,000 | 3,100 | 560 | 0 | — |
+| 150,000 | 900 | 104 | 0 | — |
 
 ### GPU live status
 
