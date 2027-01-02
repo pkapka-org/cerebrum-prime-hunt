@@ -1,20 +1,6 @@
 {
   "CPU": {
-    "status": "running",
-    "label": "live; unverified",
-    "run": 7,
-    "tiers": {
-      "100000": {
-        "cumulative_composite_reported": 3200,
-        "timeouts": 0,
-        "unproven_prime_candidates": []
-      },
-      "150000": {
-        "cumulative_composite_reported": 1000,
-        "timeouts": 0,
-        "unproven_prime_candidates": []
-      }
-    }
+    "status": "queued"
   },
   "GPU": {
     "status": "queued"

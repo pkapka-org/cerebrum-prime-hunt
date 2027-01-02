@@ -1,0 +1,98 @@
+{
+  "run": 7,
+  "kernel": "cpu",
+  "total_seconds": 39300.47,
+  "progress": {
+    "schema": 1,
+    "note": "Test counts cover this run only. Sieve percentages are cumulative at the end of the run. Timed-out tests and sieve survivors are unproven.",
+    "runtime_seconds": 39300.47,
+    "candidates_tested": 1200,
+    "composite": 1200,
+    "proven": 0,
+    "unproven_candidates": 0,
+    "timeouts": 4,
+    "errors": 0,
+    "saved_unfinished_tests": 0,
+    "reported_prime_candidates": {},
+    "tiers": {
+      "100000": {
+        "candidates_tested": 892,
+        "composite": 892,
+        "proven": 0,
+        "unproven_candidates": 0,
+        "timeouts": 0,
+        "sieve_rejection_pct": 93.338
+      },
+      "150000": {
+        "candidates_tested": 308,
+        "composite": 308,
+        "proven": 0,
+        "unproven_candidates": 0,
+        "timeouts": 4,
+        "sieve_rejection_pct": 93.37
+      }
+    },
+    "cumulative_tiers": {
+      "5000": {
+        "n": 16607,
+        "candidates_filtered": 200000,
+        "rejected_by_filters": 180217,
+        "sieve_rejection_pct": 90.109,
+        "cumulative_composite": 89
+      },
+      "10000": {
+        "n": 33216,
+        "candidates_filtered": 200000,
+        "rejected_by_filters": 180148,
+        "sieve_rejection_pct": 90.074,
+        "cumulative_composite": 434
+      },
+      "20000": {
+        "n": 66436,
+        "candidates_filtered": 200000,
+        "rejected_by_filters": 180190,
+        "sieve_rejection_pct": 90.095,
+        "cumulative_composite": 1746
+      },
+      "35000": {
+        "n": 116265,
+        "candidates_filtered": 200000,
+        "rejected_by_filters": 180084,
+        "sieve_rejection_pct": 90.042,
+        "cumulative_composite": 449
+      },
+      "50000": {
+        "n": 166094,
+        "candidates_filtered": 200000,
+        "rejected_by_filters": 186098,
+        "sieve_rejection_pct": 93.049,
+        "cumulative_composite": 1434,
+        "sieve_limit": 10000000
+      },
+      "75000": {
+        "n": 249142,
+        "candidates_filtered": 200000,
+        "rejected_by_filters": 186569,
+        "sieve_rejection_pct": 93.284,
+        "cumulative_composite": 898,
+        "sieve_limit": 20000000
+      },
+      "100000": {
+        "n": 332190,
+        "candidates_filtered": 200000,
+        "rejected_by_filters": 186675,
+        "sieve_rejection_pct": 93.338,
+        "cumulative_composite": 3432,
+        "sieve_limit": 20000000
+      },
+      "150000": {
+        "n": 498286,
+        "candidates_filtered": 200000,
+        "rejected_by_filters": 186739,
+        "sieve_rejection_pct": 93.37,
+        "cumulative_composite": 1104,
+        "sieve_limit": 20000000
+      }
+    }
+  }
+}
